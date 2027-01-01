@@ -43,6 +43,7 @@ func TestSaveAndLoadInventory(t *testing.T) {
 		Findings: []model.Finding{{
 			RuleID: "NHI-003", Severity: "high", IdentityID: "aws:1:iam_user:ci", IdentityName: "ci", Platform: "aws",
 			Title: "long lived", Detail: "old", Remediation: "rotate",
+			OWASP: "NHI7", Source: model.FindingSourceCensus,
 		}},
 	}
 	ctx := context.Background()
@@ -62,7 +63,7 @@ func TestSaveAndLoadInventory(t *testing.T) {
 	if len(got.Identities[0].Credentials) != 1 {
 		t.Fatalf("credentials = %+v", got.Identities[0].Credentials)
 	}
-	if len(got.Findings) != 1 || got.Findings[0].RuleID != "NHI-003" {
+	if len(got.Findings) != 1 || got.Findings[0].RuleID != "NHI-003" || got.Findings[0].OWASP != "NHI7" {
 		t.Fatalf("findings = %+v", got.Findings)
 	}
 

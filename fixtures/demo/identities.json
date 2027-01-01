@@ -202,5 +202,35 @@
       {"id": "billing-sync-secret", "type": "client_secret", "status": "active", "created": "2025-09-01T00:00:00Z"}
     ],
     "permissions": {"admin": true, "scopes": ["okta.users.manage", "okta.apps.manage"]}
+  },
+  {
+    "platform": "aws",
+    "native_id": "arn:aws:iam::111122223333:role/payments-deploy",
+    "type": "iam_role",
+    "name": "payments-deploy",
+    "account": "111122223333",
+    "created": "2026-07-01T00:00:00Z",
+    "last_used": "2026-12-14T00:00:00Z",
+    "tags": {"owner": "payments-platform"},
+    "permissions": {
+      "admin": true,
+      "policies": ["AdministratorAccess"],
+      "trust_principals": ["token.actions.githubusercontent.com"],
+      "oidc_subject_template": "repo:examplecorp/payments:environment:prod"
+    }
+  },
+  {
+    "platform": "aws",
+    "native_id": "arn:aws:iam::111122223333:user/debug-console",
+    "type": "iam_user",
+    "name": "debug-console",
+    "account": "111122223333",
+    "created": "2026-10-01T00:00:00Z",
+    "last_used": "2026-12-13T00:00:00Z",
+    "tags": {"owner": "platform", "human_use": "true"},
+    "credentials": [
+      {"id": "AKIASYNTHDEBUG00001", "type": "access_key", "status": "active", "created": "2026-10-01T00:00:00Z", "last_used": "2026-12-13T00:00:00Z"}
+    ],
+    "permissions": {"policies": ["DebugRead"]}
   }
 ]

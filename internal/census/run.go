@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/jakekiernan/nhi-census/internal/collect"
+	"github.com/jakekiernan/nhi-census/internal/ingest"
 	"github.com/jakekiernan/nhi-census/internal/model"
 	"github.com/jakekiernan/nhi-census/internal/owner"
 	"github.com/jakekiernan/nhi-census/internal/risk"
@@ -17,11 +18,12 @@ import (
 
 // Options control a scan.
 type Options struct {
-	Collectors []collect.Collector
-	Resolver   *owner.Resolver
-	Risk       risk.Config
-	Demo       bool
-	Now        time.Time
+	Collectors       []collect.Collector
+	Resolver         *owner.Resolver
+	Risk             risk.Config
+	ActiontrustSARIF string
+	Demo             bool
+	Now              time.Time
 }
 
 // Scan runs collectors, resolves owners, evaluates risk, and optionally persists.
@@ -54,8 +56,21 @@ func Scan(ctx context.Context, db *store.DB, opts Options) (model.Inventory, err
 		cfg.Now = now
 	}
 	findings := risk.Evaluate(identities, cfg)
+	if opts.ActiontrustSARIF != "" {
+		imported, err := ingest.LoadActiontrustSARIF(opts.ActiontrustSARIF)
+		if err != nil {
+			return model.Inventory{}, err
+		}
+		findings = append(findings, ingest.FoldNHI007(identities, imported)...)
+	}
 	run.FinishedAt = now
-	inv := model.Inventory{Run: run, Identities: identities, Findings: findings}
+	inv := model.Inventory{
+		Run:         run,
+		Identities:  identities,
+		Findings:    findings,
+		Scorecard:   risk.Scorecard(findings),
+		BlastRadius: ingest.BlastRadius(identities, findings),
+	}
 	if db != nil {
 		if err := db.SaveInventory(ctx, inv); err != nil {
 			return model.Inventory{}, err

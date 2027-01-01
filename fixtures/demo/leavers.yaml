@@ -1,0 +1,4 @@
+# Synthetic directory leaver feed for --demo and tests. Not a live IdP export.
+leavers:
+  - id: jordan.lee@examplecorp.com
+    name: Jordan Lee

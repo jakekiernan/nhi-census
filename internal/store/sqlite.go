@@ -59,9 +59,20 @@ CREATE TABLE IF NOT EXISTS findings (
   platform TEXT NOT NULL,
   title TEXT NOT NULL,
   detail TEXT NOT NULL,
-  remediation TEXT NOT NULL
+  remediation TEXT NOT NULL,
+  owasp TEXT,
+  source TEXT,
+  source_rule TEXT,
+  role_arn TEXT,
+  workflow TEXT,
+  job TEXT,
+  permission_class TEXT
 );
 `
+
+var findingColumns = []string{
+	"owasp", "source", "source_rule", "role_arn", "workflow", "job", "permission_class",
+}
 
 // DB is a census SQLite database.
 type DB struct {
@@ -83,7 +94,45 @@ func Open(path string) (*DB, error) {
 		_ = sqlDB.Close()
 		return nil, fmt.Errorf("migrate sqlite: %w", err)
 	}
+	if err := migrateFindingColumns(sqlDB); err != nil {
+		_ = sqlDB.Close()
+		return nil, err
+	}
 	return &DB{sql: sqlDB}, nil
+}
+
+func migrateFindingColumns(sqlDB *sql.DB) error {
+	rows, err := sqlDB.Query(`PRAGMA table_info(findings)`)
+	if err != nil {
+		return fmt.Errorf("findings table info: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	have := map[string]struct{}{}
+	for rows.Next() {
+		var cid int
+		var name, ctype string
+		var notnull, pk int
+		var dflt sql.NullString
+		if err := rows.Scan(&cid, &name, &ctype, &notnull, &dflt, &pk); err != nil {
+			return fmt.Errorf("scan findings column: %w", err)
+		}
+		have[name] = struct{}{}
+	}
+	if err := rows.Err(); err != nil {
+		return fmt.Errorf("findings columns: %w", err)
+	}
+	if err := rows.Close(); err != nil {
+		return fmt.Errorf("close findings columns: %w", err)
+	}
+	for _, col := range findingColumns {
+		if _, ok := have[col]; ok {
+			continue
+		}
+		if _, err := sqlDB.Exec(`ALTER TABLE findings ADD COLUMN ` + col + ` TEXT`); err != nil {
+			return fmt.Errorf("add findings.%s: %w", col, err)
+		}
+	}
+	return nil
 }
 
 // Close closes the database.
@@ -144,9 +193,11 @@ func (db *DB) SaveInventory(ctx context.Context, inv model.Inventory) error {
 
 	for _, f := range inv.Findings {
 		if _, err := tx.ExecContext(ctx, `INSERT INTO findings (
-			run_id, rule_id, severity, identity_id, identity_name, platform, title, detail, remediation
-		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			run_id, rule_id, severity, identity_id, identity_name, platform, title, detail, remediation,
+			owasp, source, source_rule, role_arn, workflow, job, permission_class
+		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			inv.Run.ID, f.RuleID, f.Severity, f.IdentityID, f.IdentityName, f.Platform, f.Title, f.Detail, f.Remediation,
+			f.OWASP, f.Source, f.SourceRule, f.RoleARN, f.Workflow, f.Job, f.PermissionClass,
 		); err != nil {
 			return fmt.Errorf("insert finding: %w", err)
 		}
@@ -222,16 +273,24 @@ func (db *DB) LoadInventory(ctx context.Context, runID string) (model.Inventory,
 		inv.Identities[i].Credentials = creds
 	}
 
-	frows, err := db.sql.QueryContext(ctx, `SELECT rule_id, severity, identity_id, identity_name, platform, title, detail, remediation FROM findings WHERE run_id = ? ORDER BY severity, rule_id`, inv.Run.ID)
+	frows, err := db.sql.QueryContext(ctx, `SELECT rule_id, severity, identity_id, identity_name, platform, title, detail, remediation, owasp, source, source_rule, role_arn, workflow, job, permission_class FROM findings WHERE run_id = ? ORDER BY severity, rule_id`, inv.Run.ID)
 	if err != nil {
 		return model.Inventory{}, fmt.Errorf("query findings: %w", err)
 	}
 	defer func() { _ = frows.Close() }()
 	for frows.Next() {
 		var f model.Finding
-		if err := frows.Scan(&f.RuleID, &f.Severity, &f.IdentityID, &f.IdentityName, &f.Platform, &f.Title, &f.Detail, &f.Remediation); err != nil {
+		var owasp, source, sourceRule, roleARN, workflow, job, permClass sql.NullString
+		if err := frows.Scan(&f.RuleID, &f.Severity, &f.IdentityID, &f.IdentityName, &f.Platform, &f.Title, &f.Detail, &f.Remediation, &owasp, &source, &sourceRule, &roleARN, &workflow, &job, &permClass); err != nil {
 			return model.Inventory{}, fmt.Errorf("scan finding: %w", err)
 		}
+		f.OWASP = owasp.String
+		f.Source = source.String
+		f.SourceRule = sourceRule.String
+		f.RoleARN = roleARN.String
+		f.Workflow = workflow.String
+		f.Job = job.String
+		f.PermissionClass = permClass.String
 		inv.Findings = append(inv.Findings, f)
 	}
 	if err := frows.Err(); err != nil {

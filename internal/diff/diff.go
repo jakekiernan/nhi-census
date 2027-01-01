@@ -108,7 +108,7 @@ func indexIdentities(ids []model.Identity) map[string]model.Identity {
 func indexFindings(fs []model.Finding) map[string]model.Finding {
 	out := make(map[string]model.Finding, len(fs))
 	for _, f := range fs {
-		out[f.RuleID+"|"+f.IdentityID] = f
+		out[f.RuleID+"|"+f.IdentityID+"|"+f.SourceRule+"|"+f.Detail] = f
 	}
 	return out
 }

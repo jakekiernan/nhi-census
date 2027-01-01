@@ -13,11 +13,28 @@ import (
 	"strings"
 	"time"
 
+	"github.com/jakekiernan/nhi-census/internal/ingest"
 	"github.com/jakekiernan/nhi-census/internal/model"
+	"github.com/jakekiernan/nhi-census/internal/risk"
 )
+
+func enrich(inv model.Inventory) model.Inventory {
+	for i := range inv.Findings {
+		if inv.Findings[i].OWASP == "" {
+			inv.Findings[i].OWASP = risk.OWASPForRule(inv.Findings[i].RuleID)
+		}
+		if inv.Findings[i].Source == "" {
+			inv.Findings[i].Source = model.FindingSourceCensus
+		}
+	}
+	inv.Scorecard = risk.Scorecard(inv.Findings)
+	inv.BlastRadius = ingest.BlastRadius(inv.Identities, inv.Findings)
+	return inv
+}
 
 // WriteAll writes every supported format into dir.
 func WriteAll(dir string, inv model.Inventory) error {
+	inv = enrich(inv)
 	if err := os.MkdirAll(dir, 0o750); err != nil {
 		return fmt.Errorf("create output dir: %w", err)
 	}
@@ -51,6 +68,7 @@ func WriteAll(dir string, inv model.Inventory) error {
 
 // JSON writes the full inventory.
 func JSON(w io.Writer, inv model.Inventory) error {
+	inv = enrich(inv)
 	enc := json.NewEncoder(w)
 	enc.SetIndent("", "  ")
 	return enc.Encode(inv)
@@ -78,11 +96,12 @@ func IdentitiesCSV(w io.Writer, inv model.Inventory) error {
 // FindingsCSV writes one row per finding.
 func FindingsCSV(w io.Writer, inv model.Inventory) error {
 	cw := csv.NewWriter(w)
-	if err := cw.Write([]string{"rule_id", "severity", "platform", "identity_id", "identity_name", "title", "detail", "remediation"}); err != nil {
+	inv = enrich(inv)
+	if err := cw.Write([]string{"rule_id", "owasp", "severity", "platform", "identity_id", "identity_name", "title", "detail", "remediation", "source", "source_rule"}); err != nil {
 		return err
 	}
 	for _, f := range inv.Findings {
-		if err := cw.Write([]string{f.RuleID, f.Severity, f.Platform, f.IdentityID, f.IdentityName, f.Title, f.Detail, f.Remediation}); err != nil {
+		if err := cw.Write([]string{f.RuleID, f.OWASP, f.Severity, f.Platform, f.IdentityID, f.IdentityName, f.Title, f.Detail, f.Remediation, f.Source, f.SourceRule}); err != nil {
 			return err
 		}
 	}
@@ -92,6 +111,7 @@ func FindingsCSV(w io.Writer, inv model.Inventory) error {
 
 // Summary writes a terminal summary.
 func Summary(w io.Writer, inv model.Inventory) error {
+	inv = enrich(inv)
 	unowned := 0
 	for _, id := range inv.Identities {
 		if id.OwnerSource == model.OwnerSourceUnowned || id.Owner == "" {
@@ -118,6 +138,15 @@ func Summary(w io.Writer, inv model.Inventory) error {
 		len(inv.Findings), bySev["critical"], bySev["high"], bySev["medium"], bySev["low"]); err != nil {
 		return err
 	}
+	open := 0
+	for _, row := range inv.Scorecard {
+		if row.Status == risk.ScorecardOpen {
+			open++
+		}
+	}
+	if _, err := fmt.Fprintf(w, "owasp open: %d of %d mapped categories\n", open, mappedCategories(inv.Scorecard)); err != nil {
+		return err
+	}
 	if _, err := fmt.Fprintln(w, ""); err != nil {
 		return err
 	}
@@ -138,6 +167,16 @@ func Summary(w io.Writer, inv model.Inventory) error {
 		}
 	}
 	return nil
+}
+
+func mappedCategories(rows []model.ScorecardRow) int {
+	n := 0
+	for _, row := range rows {
+		if row.Status != risk.ScorecardUnmapped {
+			n++
+		}
+	}
+	return n
 }
 
 func severityRank(s string) int {
@@ -206,6 +245,7 @@ type sarifLocation struct {
 
 // SARIF writes a SARIF 2.1.0 log of findings.
 func SARIF(w io.Writer, inv model.Inventory) error {
+	inv = enrich(inv)
 	ruleSeen := map[string]string{}
 	var results []sarifResult
 	for _, f := range inv.Findings {
@@ -214,6 +254,9 @@ func SARIF(w io.Writer, inv model.Inventory) error {
 		r.RuleID = f.RuleID
 		r.Level = sarifLevel(f.Severity)
 		r.Message.Text = fmt.Sprintf("%s: %s (%s)", f.IdentityName, f.Detail, f.Remediation)
+		if f.OWASP != "" {
+			r.Message.Text = fmt.Sprintf("[%s] %s", f.OWASP, r.Message.Text)
+		}
 		r.Locations = []sarifLocation{{LogicalLocations: []struct {
 			Name string `json:"name"`
 			Kind string `json:"kind"`
@@ -258,7 +301,7 @@ func sarifLevel(sev string) string {
 
 // HTML writes a single-file static report with sortable tables.
 func HTML(w io.Writer, inv model.Inventory) error {
-	return htmlTmpl.Execute(w, inv)
+	return htmlTmpl.Execute(w, enrich(inv))
 }
 
 var htmlTmpl = template.Must(template.New("report").Funcs(template.FuncMap{
@@ -281,6 +324,9 @@ var htmlTmpl = template.Must(template.New("report").Funcs(template.FuncMap{
 			}
 		}
 		return n
+	},
+	"joinRules": func(rules []string) string {
+		return strings.Join(rules, ", ")
 	},
 }).Parse(htmlPage))
 
@@ -328,20 +374,60 @@ footer { padding:0 32px 32px; color:var(--muted); font-size:12px; }
   <div class="card"><b>{{countSev . "high"}}</b><span>High</span></div>
 </div>
 <section>
+  <h2>OWASP NHI Top 10 scorecard</h2>
+  <table id="scorecard">
+    <thead><tr><th>ID</th><th>Category</th><th>Census rules</th><th>Findings</th><th>Status</th></tr></thead>
+    <tbody>
+    {{range .Scorecard}}
+      <tr>
+        <td>{{.ID}}</td>
+        <td>{{.Name}}</td>
+        <td>{{if .Rules}}{{joinRules .Rules}}{{else}}<span class="muted">none</span>{{end}}</td>
+        <td>{{.Findings}}</td>
+        <td>{{.Status}}</td>
+      </tr>
+    {{end}}
+    </tbody>
+  </table>
+</section>
+<section>
   <h2>Findings</h2>
   <table id="findings">
-    <thead><tr><th>Severity</th><th>Rule</th><th>Identity</th><th>Platform</th><th>Title</th><th>Detail</th><th>Remediation</th></tr></thead>
+    <thead><tr><th>Severity</th><th>Rule</th><th>OWASP</th><th>Identity</th><th>Platform</th><th>Title</th><th>Detail</th><th>Remediation</th></tr></thead>
     <tbody>
     {{range .Findings}}
       <tr>
         <td class="sev-{{.Severity}}">{{.Severity}}</td>
         <td>{{.RuleID}}</td>
+        <td>{{.OWASP}}</td>
         <td>{{.IdentityName}}</td>
         <td>{{.Platform}}</td>
         <td>{{.Title}}</td>
         <td>{{.Detail}}</td>
         <td class="muted">{{.Remediation}}</td>
       </tr>
+    {{end}}
+    </tbody>
+  </table>
+</section>
+<section>
+  <h2>OIDC blast radius</h2>
+  <table id="blast-radius">
+    <thead><tr><th>Actiontrust rule</th><th>Severity</th><th>Workflow</th><th>Job</th><th>Role</th><th>Permission</th><th>Census identity</th><th>Detail</th></tr></thead>
+    <tbody>
+    {{range .BlastRadius}}
+      <tr>
+        <td>{{.SourceRule}}</td>
+        <td class="sev-{{.Severity}}">{{.Severity}}</td>
+        <td>{{.Workflow}}</td>
+        <td>{{.Job}}</td>
+        <td>{{.RoleARN}}</td>
+        <td>{{.PermissionClass}}</td>
+        <td>{{.IdentityName}}</td>
+        <td class="muted">{{.Detail}}</td>
+      </tr>
+    {{else}}
+      <tr><td colspan="8" class="muted">No actiontrust SARIF findings imported.</td></tr>
     {{end}}
     </tbody>
   </table>
