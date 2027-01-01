@@ -142,7 +142,7 @@ func newScanCmd() *cobra.Command {
 		},
 	}
 	cmd.Flags().BoolVar(&demoMode, "demo", false, "run offline against synthetic fixtures")
-	cmd.Flags().StringVar(&collectors, "collectors", "", "comma-separated live collectors (aws)")
+	cmd.Flags().StringVar(&collectors, "collectors", "", "comma-separated live collectors (aws,gcp,github,okta)")
 	cmd.Flags().StringVar(&fixture, "fixture", "", "path to demo identities JSON")
 	cmd.Flags().StringVar(&ownersPath, "owners", "", "path to ownership mapping YAML")
 	cmd.Flags().StringVar(&dbPath, "db", "", "SQLite output path")

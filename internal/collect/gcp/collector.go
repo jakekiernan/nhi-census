@@ -85,7 +85,11 @@ func (c Collector) Collect(ctx context.Context) ([]model.Identity, error) {
 		}
 		id.ID = model.MakeID(id.Platform, id.Account, id.Type, id.NativeID)
 		for _, k := range keys {
-			cred := model.Credential{ID: k.id(), Type: model.CredServiceAccount, Status: model.CredentialActive}
+			status := model.CredentialActive
+			if k.Disabled {
+				status = model.CredentialInactive
+			}
+			cred := model.Credential{ID: k.id(), Type: model.CredServiceAccount, Status: status}
 			if t, ok := parseTime(k.ValidAfterTime); ok {
 				cred.Created = &t
 			}
@@ -117,6 +121,7 @@ type saKey struct {
 	ValidAfterTime  string `json:"validAfterTime"`
 	ValidBeforeTime string `json:"validBeforeTime"`
 	KeyType         string `json:"keyType"`
+	Disabled        bool   `json:"disabled"`
 }
 
 func (k saKey) id() string {

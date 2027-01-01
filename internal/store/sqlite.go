@@ -165,7 +165,7 @@ func (db *DB) LoadInventory(ctx context.Context, runID string) (model.Inventory,
 	var demo int
 	var err error
 	if runID == "" {
-		err = db.sql.QueryRowContext(ctx, `SELECT id, started_at, finished_at, demo, collectors FROM runs ORDER BY started_at DESC LIMIT 1`).
+		err = db.sql.QueryRowContext(ctx, `SELECT id, started_at, finished_at, demo, collectors FROM runs ORDER BY started_at DESC, rowid DESC LIMIT 1`).
 			Scan(&inv.Run.ID, &started, &finished, &demo, &collectors)
 	} else {
 		err = db.sql.QueryRowContext(ctx, `SELECT id, started_at, finished_at, demo, collectors FROM runs WHERE id = ?`, runID).
