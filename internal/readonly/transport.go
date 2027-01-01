@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
+	"time"
 )
 
 // Transport wraps an http.RoundTripper and allows only GET and HEAD.
@@ -42,12 +43,12 @@ func GCPGetIAMPolicyPOST(req *http.Request) bool {
 
 // Client returns an HTTP client that cannot mutate remote state over REST.
 func Client() *http.Client {
-	return &http.Client{Transport: Transport{Base: http.DefaultTransport}}
+	return &http.Client{Timeout: 30 * time.Second, Transport: Transport{Base: http.DefaultTransport}}
 }
 
 // GCPClient returns an HTTP client that allows GET/HEAD and POST getIamPolicy.
 func GCPClient() *http.Client {
-	return &http.Client{Transport: Transport{Base: http.DefaultTransport, AllowPOST: GCPGetIAMPolicyPOST}}
+	return &http.Client{Timeout: 30 * time.Second, Transport: Transport{Base: http.DefaultTransport, AllowPOST: GCPGetIAMPolicyPOST}}
 }
 
 // AWSReadActions is the allowlist of AWS query actions the AWS collector may call.

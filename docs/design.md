@@ -71,4 +71,10 @@ Lists service accounts and user-managed keys over HTTPS GET. Project IAM binding
 
 Lists org App installations, deploy keys, fine-grained PATs, SSO credential authorizations for classic PATs, and per-repo Actions OIDC subject customization. Default OIDC subject claims include repo and ref, so they are not flagged. A custom subject that omits repo or ref/environment is unconstrained. Classic PATs outside SAML SSO orgs are not visible.
 
-The Okta collector is specified in `docs/plan.md` and will extend this file when it lands.
+## Okta collector
+
+Lists API token metadata and active apps. Apps without the `client_credentials` grant are skipped. App grants become scopes; `*.manage` scopes are treated as admin. Token values are never returned by the list API.
+
+## Diff
+
+`nhi-census diff --from old.db --to new.db` loads the latest run from each database and reports added or removed identities, added or removed findings, and new risky identities.
