@@ -1,0 +1,206 @@
+[
+  {
+    "platform": "aws",
+    "native_id": "arn:aws:iam::111122223333:user/payments-ci",
+    "type": "iam_user",
+    "name": "payments-ci",
+    "account": "111122223333",
+    "created": "2026-11-01T00:00:00Z",
+    "last_used": "2026-12-10T00:00:00Z",
+    "tags": {"owner": "payments-platform", "team": "payments"},
+    "credentials": [
+      {"id": "AKIASYNTHPAYMENTS01", "type": "access_key", "status": "active", "created": "2026-11-01T00:00:00Z", "last_used": "2026-12-10T00:00:00Z"}
+    ],
+    "permissions": {"policies": ["PaymentsCIRead"]}
+  },
+  {
+    "platform": "aws",
+    "native_id": "arn:aws:iam::111122223333:user/legacy-batch",
+    "type": "iam_user",
+    "name": "legacy-batch",
+    "account": "111122223333",
+    "created": "2025-01-15T00:00:00Z",
+    "last_used": "2026-04-01T00:00:00Z",
+    "credentials": [
+      {"id": "AKIASYNTHLEGACY0001", "type": "access_key", "status": "active", "created": "2025-01-15T00:00:00Z", "last_used": "2026-04-01T00:00:00Z"}
+    ],
+    "permissions": {"policies": ["BatchJobPolicy"]}
+  },
+  {
+    "platform": "aws",
+    "native_id": "arn:aws:iam::111122223333:user/dual-key-bot",
+    "type": "iam_user",
+    "name": "dual-key-bot",
+    "account": "111122223333",
+    "created": "2026-06-01T00:00:00Z",
+    "last_used": "2026-12-12T00:00:00Z",
+    "tags": {"owner": "data-eng"},
+    "credentials": [
+      {"id": "AKIASYNTHDUAL000001", "type": "access_key", "status": "active", "created": "2026-06-01T00:00:00Z", "last_used": "2026-12-01T00:00:00Z"},
+      {"id": "AKIASYNTHDUAL000002", "type": "access_key", "status": "active", "created": "2026-12-01T00:00:00Z", "last_used": "2026-12-12T00:00:00Z"}
+    ],
+    "permissions": {"policies": ["DataEngS3"]}
+  },
+  {
+    "platform": "aws",
+    "native_id": "arn:aws:iam::111122223333:role/admin-breakglass",
+    "type": "iam_role",
+    "name": "admin-breakglass",
+    "account": "111122223333",
+    "created": "2024-08-01T00:00:00Z",
+    "last_used": "2026-12-01T00:00:00Z",
+    "creator": "root-ops@examplecorp.com",
+    "permissions": {
+      "admin": true,
+      "policies": ["AdministratorAccess"],
+      "trust_principals": ["arn:aws:iam::111122223333:root"]
+    }
+  },
+  {
+    "platform": "aws",
+    "native_id": "arn:aws:iam::111122223333:role/vendor-ingest",
+    "type": "iam_role",
+    "name": "vendor-ingest",
+    "account": "111122223333",
+    "created": "2026-03-01T00:00:00Z",
+    "last_used": "2026-12-08T00:00:00Z",
+    "tags": {"owner": "integrations"},
+    "permissions": {
+      "policies": ["VendorIngestWrite"],
+      "external_trust": true,
+      "trust_principals": ["arn:aws:iam::444455556666:root"]
+    }
+  },
+  {
+    "platform": "aws",
+    "native_id": "arn:aws:iam::111122223333:user/wildcard-s3",
+    "type": "iam_user",
+    "name": "wildcard-s3",
+    "account": "111122223333",
+    "created": "2026-09-01T00:00:00Z",
+    "last_used": "2026-12-11T00:00:00Z",
+    "tags": {"team": "analytics"},
+    "credentials": [
+      {"id": "AKIASYNTHWILD000001", "type": "access_key", "status": "active", "created": "2026-09-01T00:00:00Z", "last_used": "2026-12-11T00:00:00Z"}
+    ],
+    "permissions": {"wildcard": true, "policies": ["S3Star"]}
+  },
+  {
+    "platform": "gcp",
+    "native_id": "etl-runner@synth-prod.iam.gserviceaccount.com",
+    "type": "service_account",
+    "name": "etl-runner",
+    "account": "synth-prod",
+    "created": "2026-02-01T00:00:00Z",
+    "last_used": "2026-12-09T00:00:00Z",
+    "tags": {"owner": "data-platform"},
+    "credentials": [
+      {"id": "synthkey-etl-1", "type": "service_account_key", "status": "active", "created": "2026-02-01T00:00:00Z"}
+    ],
+    "permissions": {"policies": ["roles/bigquery.dataEditor"]}
+  },
+  {
+    "platform": "gcp",
+    "native_id": "orphan-sa@synth-prod.iam.gserviceaccount.com",
+    "type": "service_account",
+    "name": "orphan-sa",
+    "account": "synth-prod",
+    "created": "2025-11-01T00:00:00Z",
+    "credentials": [
+      {"id": "synthkey-orphan-1", "type": "service_account_key", "status": "active", "created": "2025-11-01T00:00:00Z"},
+      {"id": "synthkey-orphan-2", "type": "service_account_key", "status": "active", "created": "2026-01-01T00:00:00Z"}
+    ],
+    "permissions": {"admin": true, "policies": ["roles/owner"]}
+  },
+  {
+    "platform": "github",
+    "native_id": "app:synth-merge-bot",
+    "type": "github_app",
+    "name": "synth-merge-bot",
+    "account": "examplecorp",
+    "created": "2026-05-01T00:00:00Z",
+    "last_used": "2026-12-14T00:00:00Z",
+    "tags": {"owner": "developer-productivity"},
+    "permissions": {"scopes": ["contents:write", "pull_requests:write"]}
+  },
+  {
+    "platform": "github",
+    "native_id": "deploy-key:examplecorp/payments:11",
+    "type": "deploy_key",
+    "name": "prod-deploy",
+    "account": "examplecorp",
+    "created": "2025-10-01T00:00:00Z",
+    "credentials": [
+      {"id": "deploy-key-11", "type": "deploy_key", "status": "active", "created": "2025-10-01T00:00:00Z"}
+    ],
+    "permissions": {"scopes": ["contents:write"]}
+  },
+  {
+    "platform": "github",
+    "native_id": "pat:classic:9981",
+    "type": "pat",
+    "name": "ci-classic-pat",
+    "account": "examplecorp",
+    "created": "2025-12-01T00:00:00Z",
+    "last_used": "2026-12-13T00:00:00Z",
+    "creator": "jordan.lee@examplecorp.com",
+    "credentials": [
+      {"id": "pat-9981", "type": "pat", "status": "active", "created": "2025-12-01T00:00:00Z", "last_used": "2026-12-13T00:00:00Z"}
+    ],
+    "permissions": {"scopes": ["repo", "workflow"]}
+  },
+  {
+    "platform": "github",
+    "native_id": "oidc:examplecorp/legacy-app",
+    "type": "oidc_trust",
+    "name": "legacy-app-oidc",
+    "account": "examplecorp",
+    "created": "2026-01-10T00:00:00Z",
+    "tags": {"owner": "legacy-app"},
+    "permissions": {
+      "oidc_unconstrained": true,
+      "oidc_subject_template": "repo:examplecorp/*",
+      "trust_principals": ["token.actions.githubusercontent.com"]
+    }
+  },
+  {
+    "platform": "github",
+    "native_id": "oidc:examplecorp/payments",
+    "type": "oidc_trust",
+    "name": "payments-oidc",
+    "account": "examplecorp",
+    "created": "2026-07-01T00:00:00Z",
+    "last_used": "2026-12-14T00:00:00Z",
+    "tags": {"owner": "payments-platform"},
+    "permissions": {
+      "oidc_subject_template": "repo:examplecorp/payments:ref:refs/heads/main",
+      "trust_principals": ["token.actions.githubusercontent.com"]
+    }
+  },
+  {
+    "platform": "okta",
+    "native_id": "00tsynthtoken001",
+    "type": "api_token",
+    "name": "terraform-cloud",
+    "account": "examplecorp.okta.com",
+    "created": "2026-08-01T00:00:00Z",
+    "last_used": "2026-12-10T00:00:00Z",
+    "credentials": [
+      {"id": "00tsynthtoken001", "type": "api_token", "status": "active", "created": "2026-08-01T00:00:00Z", "last_used": "2026-12-10T00:00:00Z"}
+    ],
+    "permissions": {"scopes": ["okta.users.read"]}
+  },
+  {
+    "platform": "okta",
+    "native_id": "0oasynthbilling01",
+    "type": "oauth_app",
+    "name": "billing-sync",
+    "account": "examplecorp.okta.com",
+    "created": "2025-09-01T00:00:00Z",
+    "last_used": "2026-03-01T00:00:00Z",
+    "credentials": [
+      {"id": "billing-sync-secret", "type": "client_secret", "status": "active", "created": "2025-09-01T00:00:00Z"}
+    ],
+    "permissions": {"admin": true, "scopes": ["okta.users.manage", "okta.apps.manage"]}
+  }
+]
