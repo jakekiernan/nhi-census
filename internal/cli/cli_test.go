@@ -34,6 +34,22 @@ func TestScanDemo(t *testing.T) {
 	if !bytes.Contains(buf.Bytes(), []byte("identities:")) {
 		t.Fatalf("summary missing: %s", buf.String())
 	}
+	html, err := os.ReadFile(filepath.Join(out, "report.html"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"NHI-008", "NHI-009", "OWASP NHI Top 10 scorecard", "OIDC blast radius", "AT003"} {
+		if !bytes.Contains(html, []byte(want)) {
+			t.Fatalf("html missing %s", want)
+		}
+	}
+	csv, err := os.ReadFile(filepath.Join(out, "findings.csv"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Contains(csv, []byte("NHI-008")) || !bytes.Contains(csv, []byte("actiontrust")) {
+		t.Fatalf("findings.csv = %s", csv)
+	}
 
 	cmd = NewRoot()
 	buf.Reset()

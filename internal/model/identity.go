@@ -90,15 +90,28 @@ type PermissionSummary struct {
 
 // Finding is a risk rule hit against one identity.
 type Finding struct {
-	RuleID       string `json:"rule_id"`
-	Severity     string `json:"severity"`
-	IdentityID   string `json:"identity_id"`
-	IdentityName string `json:"identity_name"`
-	Platform     string `json:"platform"`
-	Title        string `json:"title"`
-	Detail       string `json:"detail"`
-	Remediation  string `json:"remediation"`
+	RuleID          string `json:"rule_id"`
+	Severity        string `json:"severity"`
+	IdentityID      string `json:"identity_id"`
+	IdentityName    string `json:"identity_name"`
+	Platform        string `json:"platform"`
+	Title           string `json:"title"`
+	Detail          string `json:"detail"`
+	Remediation     string `json:"remediation"`
+	OWASP           string `json:"owasp,omitempty"`
+	Source          string `json:"source,omitempty"`
+	SourceRule      string `json:"source_rule,omitempty"`
+	RoleARN         string `json:"role_arn,omitempty"`
+	Workflow        string `json:"workflow,omitempty"`
+	Job             string `json:"job,omitempty"`
+	PermissionClass string `json:"permission_class,omitempty"`
 }
+
+// Finding source values. Empty source is treated as a local census rule.
+const (
+	FindingSourceCensus      = "census"
+	FindingSourceActiontrust = "actiontrust"
+)
 
 // Run is one census execution.
 type Run struct {
@@ -109,11 +122,35 @@ type Run struct {
 	Collectors []string  `json:"collectors"`
 }
 
+// ScorecardRow is one OWASP NHI Top 10 category in a compliance scorecard.
+type ScorecardRow struct {
+	ID       string   `json:"id"`
+	Name     string   `json:"name"`
+	Rules    []string `json:"rules"`
+	Findings int      `json:"findings"`
+	Status   string   `json:"status"`
+}
+
+// BlastRadiusRow joins an imported actiontrust finding to a census identity.
+type BlastRadiusRow struct {
+	SourceRule      string `json:"source_rule"`
+	Severity        string `json:"severity"`
+	Workflow        string `json:"workflow,omitempty"`
+	Job             string `json:"job,omitempty"`
+	RoleARN         string `json:"role_arn,omitempty"`
+	PermissionClass string `json:"permission_class,omitempty"`
+	IdentityID      string `json:"identity_id,omitempty"`
+	IdentityName    string `json:"identity_name,omitempty"`
+	Detail          string `json:"detail"`
+}
+
 // Inventory is a completed run plus its identities and findings.
 type Inventory struct {
-	Run        Run        `json:"run"`
-	Identities []Identity `json:"identities"`
-	Findings   []Finding  `json:"findings"`
+	Run         Run              `json:"run"`
+	Identities  []Identity       `json:"identities"`
+	Findings    []Finding        `json:"findings"`
+	Scorecard   []ScorecardRow   `json:"scorecard,omitempty"`
+	BlastRadius []BlastRadiusRow `json:"blast_radius,omitempty"`
 }
 
 // MakeID builds the stable census identifier for an identity.

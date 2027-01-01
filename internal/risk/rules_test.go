@@ -51,6 +51,8 @@ func TestEvaluateRules(t *testing.T) {
 		}, wantNot: RuleMultipleActiveKey},
 		{name: "external trust", mutate: func(id *model.Identity) { id.Permissions.ExternalTrust = true }, want: RuleExternalTrust},
 		{name: "oidc unconstrained", mutate: func(id *model.Identity) { id.Permissions.OIDCUnconstrained = true }, want: RuleOIDCUnconstrained},
+		{name: "human use tag", mutate: func(id *model.Identity) { id.Tags = map[string]string{"human_use": "true"} }, want: RuleHumanUse},
+		{name: "no human use tag", mutate: func(*model.Identity) {}, wantNot: RuleHumanUse},
 	}
 
 	for _, tt := range tests {
@@ -67,6 +69,26 @@ func TestEvaluateRules(t *testing.T) {
 				t.Fatalf("did not expect rule %s in %+v", tt.wantNot, got)
 			}
 		})
+	}
+}
+
+func TestLeaverOwner(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 12, 15, 0, 0, 0, 0, time.UTC)
+	cfg := DefaultConfig(now)
+	cfg.Leavers = []string{"jordan.lee@examplecorp.com", "jordan.lee"}
+	id := model.Identity{
+		ID: "x", Name: "pat", Owner: "jordan.lee@examplecorp.com", OwnerSource: model.OwnerSourceAudit,
+		Created: ptr(now), LastUsed: ptr(now),
+	}
+	got := Evaluate([]model.Identity{id}, cfg)
+	if !hasRule(got, RuleLeaverOwner) {
+		t.Fatalf("expected leaver finding, got %+v", got)
+	}
+	id.Owner = "payments"
+	got = Evaluate([]model.Identity{id}, cfg)
+	if hasRule(got, RuleLeaverOwner) {
+		t.Fatalf("did not expect leaver finding, got %+v", got)
 	}
 }
 

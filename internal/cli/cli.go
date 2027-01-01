@@ -19,6 +19,7 @@ import (
 	ghcollect "github.com/jakekiernan/nhi-census/internal/collect/github"
 	oktacollect "github.com/jakekiernan/nhi-census/internal/collect/okta"
 	"github.com/jakekiernan/nhi-census/internal/diff"
+	"github.com/jakekiernan/nhi-census/internal/ingest"
 	"github.com/jakekiernan/nhi-census/internal/owner"
 	"github.com/jakekiernan/nhi-census/internal/report"
 	"github.com/jakekiernan/nhi-census/internal/risk"
@@ -60,6 +61,8 @@ func newScanCmd() *cobra.Command {
 		collectors   string
 		fixture      string
 		ownersPath   string
+		leaversPath  string
+		sarifPath    string
 		dbPath       string
 		outDir       string
 		staleDays    int
@@ -97,6 +100,12 @@ func newScanCmd() *cobra.Command {
 				if ownersPath == "" {
 					ownersPath = defaultFixture("owners.yaml")
 				}
+				if leaversPath == "" {
+					leaversPath = existingFixture("leavers.yaml")
+				}
+				if sarifPath == "" {
+					sarifPath = existingFixture("actiontrust.sarif")
+				}
 				cols = []collect.Collector{demo.Collector{Path: fixture}}
 				now = demo.ClockNow
 			} else {
@@ -108,6 +117,10 @@ func newScanCmd() *cobra.Command {
 			}
 
 			mapping, err := owner.LoadMapping(ownersPath)
+			if err != nil {
+				return err
+			}
+			leavers, err := owner.LoadLeavers(leaversPath)
 			if err != nil {
 				return err
 			}
@@ -124,9 +137,11 @@ func newScanCmd() *cobra.Command {
 					Now:          now,
 					StaleAfter:   time.Duration(staleDays) * 24 * time.Hour,
 					MaxStaticAge: time.Duration(maxKeyAgeDay) * 24 * time.Hour,
+					Leavers:      leavers.Keys(),
 				},
-				Demo: demoMode,
-				Now:  now,
+				ActiontrustSARIF: sarifPath,
+				Demo:             demoMode,
+				Now:              now,
 			})
 			if err != nil {
 				return err
@@ -145,6 +160,8 @@ func newScanCmd() *cobra.Command {
 	cmd.Flags().StringVar(&collectors, "collectors", "", "comma-separated live collectors (aws,gcp,github,okta)")
 	cmd.Flags().StringVar(&fixture, "fixture", "", "path to demo identities JSON")
 	cmd.Flags().StringVar(&ownersPath, "owners", "", "path to ownership mapping YAML")
+	cmd.Flags().StringVar(&leaversPath, "leavers", "", "path to a local YAML leaver feed")
+	cmd.Flags().StringVar(&sarifPath, "actiontrust-sarif", "", "path to a local actiontrust SARIF 2.1.0 file")
 	cmd.Flags().StringVar(&dbPath, "db", "", "SQLite output path")
 	cmd.Flags().StringVar(&outDir, "out-dir", "out", "directory for reports")
 	cmd.Flags().IntVar(&staleDays, "stale-days", 90, "unused days before an identity is stale")
@@ -216,6 +233,8 @@ func newReportCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
+			inv.Scorecard = risk.Scorecard(inv.Findings)
+			inv.BlastRadius = ingest.BlastRadius(inv.Identities, inv.Findings)
 			if err := report.WriteAll(outDir, inv); err != nil {
 				return err
 			}
@@ -263,10 +282,19 @@ func newDiffCmd() *cobra.Command {
 	return cmd
 }
 
+func existingFixture(name string) string {
+	p := defaultFixture(name)
+	if _, err := os.Stat(p); err == nil {
+		return p
+	}
+	return ""
+}
+
 func defaultFixture(name string) string {
 	candidates := []string{
 		filepath.Join("fixtures", "demo", name),
 		filepath.Join("..", "fixtures", "demo", name),
+		filepath.Join("..", "..", "fixtures", "demo", name),
 	}
 	if exe, err := os.Executable(); err == nil {
 		candidates = append(candidates, filepath.Join(filepath.Dir(exe), "fixtures", "demo", name))

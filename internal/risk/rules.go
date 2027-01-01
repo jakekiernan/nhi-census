@@ -3,6 +3,7 @@ package risk
 
 import (
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/jakekiernan/nhi-census/internal/model"
@@ -25,13 +26,16 @@ const (
 	RuleMultipleActiveKey = "NHI-005"
 	RuleExternalTrust     = "NHI-006"
 	RuleOIDCUnconstrained = "NHI-007"
+	RuleLeaverOwner       = "NHI-008"
+	RuleHumanUse          = "NHI-009"
 )
 
-// Config controls time-based rules.
+// Config controls time-based rules and the optional leaver feed.
 type Config struct {
 	Now          time.Time
 	StaleAfter   time.Duration
 	MaxStaticAge time.Duration
+	Leavers      []string
 }
 
 // DefaultConfig returns 90-day thresholds evaluated at now.
@@ -122,7 +126,53 @@ func evalIdentity(id model.Identity, cfg Config) []model.Finding {
 			"OIDC subject conditions do not pin repository and branch or environment.",
 			"Constrain the trust policy to specific repositories and refs, for example repo:org/app:ref:refs/heads/main."))
 	}
+	if leaver, ok := leaverOwner(id, cfg.Leavers); ok {
+		out = append(out, finding(id, RuleLeaverOwner, SeverityHigh,
+			"Owner is a departed human",
+			fmt.Sprintf("Resolved owner %q matches the leaver feed.", leaver),
+			"Reassign the identity to a current owner and review credentials the departed owner could still use."))
+	}
+	if humanUse(id) {
+		out = append(out, finding(id, RuleHumanUse, SeverityMedium,
+			"NHI tagged for human or interactive use",
+			"Identity tags mark this NHI as used by a human or for interactive work.",
+			"Give operators a dedicated human identity and stop sharing this NHI for manual tasks."))
+	}
 	return out
+}
+
+func leaverOwner(id model.Identity, leavers []string) (string, bool) {
+	owner := strings.ToLower(strings.TrimSpace(id.Owner))
+	if owner == "" || id.OwnerSource == model.OwnerSourceUnowned {
+		return "", false
+	}
+	local := owner
+	if i := strings.Index(owner, "@"); i > 0 {
+		local = owner[:i]
+	}
+	for _, raw := range leavers {
+		key := strings.ToLower(strings.TrimSpace(raw))
+		if key == "" {
+			continue
+		}
+		if owner == key || local == key {
+			return id.Owner, true
+		}
+		if i := strings.Index(key, "@"); i > 0 && local == key[:i] {
+			return id.Owner, true
+		}
+	}
+	return "", false
+}
+
+func humanUse(id model.Identity) bool {
+	v := strings.ToLower(id.TagLookup("human_use", "human-use", "interactive"))
+	switch v {
+	case "true", "yes", "1", "human":
+		return true
+	default:
+		return false
+	}
 }
 
 func isStale(id model.Identity, cfg Config) (bool, string) {
@@ -163,5 +213,7 @@ func finding(id model.Identity, rule, sev, title, detail, remediation string) mo
 		Title:        title,
 		Detail:       detail,
 		Remediation:  remediation,
+		OWASP:        OWASPForRule(rule),
+		Source:       model.FindingSourceCensus,
 	}
 }

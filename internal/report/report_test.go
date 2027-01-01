@@ -48,6 +48,12 @@ func TestWriteAllAndEscaping(t *testing.T) {
 	if !bytes.Contains(html, []byte("&lt;script&gt;alert(1)&lt;/script&gt;")) {
 		t.Fatal("expected escaped script tag in HTML")
 	}
+	if !bytes.Contains(html, []byte("OWASP NHI Top 10 scorecard")) {
+		t.Fatal("expected OWASP scorecard section")
+	}
+	if !bytes.Contains(html, []byte("OIDC blast radius")) {
+		t.Fatal("expected blast radius section")
+	}
 }
 
 func TestSummaryAndSARIF(t *testing.T) {

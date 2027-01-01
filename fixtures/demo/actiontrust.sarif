@@ -1,0 +1,57 @@
+{
+  "$schema": "https://docs.oasis-open.org/sarif/sarif/v2.1.0/errata01/os/schemas/sarif-schema-2.1.0.json",
+  "version": "2.1.0",
+  "runs": [
+    {
+      "tool": {
+        "driver": {
+          "name": "actiontrust",
+          "informationUri": "https://github.com/jakekiernan/actiontrust",
+          "rules": [
+            {"id": "AT003", "shortDescription": {"text": "sub wildcard is broader than one repository, ref, or environment"}},
+            {"id": "AT006", "shortDescription": {"text": "Environment subject is not gated by required reviewers, or admins can bypass, or self-review is allowed"}},
+            {"id": "AT008", "shortDescription": {"text": "Untrusted trigger can reach a job with id-token: write that matches a role"}}
+          ]
+        }
+      },
+      "results": [
+        {
+          "ruleId": "AT003",
+          "level": "error",
+          "message": {"text": "sub wildcard is broader than one repository, ref, or environment"},
+          "locations": [{"physicalLocation": {"artifactLocation": {"uri": ".github/workflows/release.yml"}}}],
+          "properties": {
+            "role_arn": "arn:aws:iam::111122223333:role/payments-deploy",
+            "workflow": ".github/workflows/release.yml",
+            "job": "deploy",
+            "permission_class": "admin"
+          }
+        },
+        {
+          "ruleId": "AT006",
+          "level": "error",
+          "message": {"text": "Environment subject is not gated by required reviewers, or admins can bypass, or self-review is allowed"},
+          "locations": [{"physicalLocation": {"artifactLocation": {"uri": ".github/workflows/release.yml"}}}],
+          "properties": {
+            "role_arn": "arn:aws:iam::111122223333:role/payments-deploy",
+            "workflow": ".github/workflows/release.yml",
+            "job": "deploy",
+            "permission_class": "admin"
+          }
+        },
+        {
+          "ruleId": "AT008",
+          "level": "error",
+          "message": {"text": "Untrusted trigger can reach a job with id-token: write that matches a role"},
+          "locations": [{"physicalLocation": {"artifactLocation": {"uri": ".github/workflows/release.yml"}}}],
+          "properties": {
+            "role_arn": "arn:aws:iam::111122223333:role/payments-deploy",
+            "workflow": ".github/workflows/release.yml",
+            "job": "deploy",
+            "permission_class": "admin"
+          }
+        }
+      ]
+    }
+  ]
+}
