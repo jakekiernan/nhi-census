@@ -17,6 +17,8 @@ import (
 	"github.com/jakekiernan/nhi-census/internal/collect/demo"
 	gcpcollect "github.com/jakekiernan/nhi-census/internal/collect/gcp"
 	ghcollect "github.com/jakekiernan/nhi-census/internal/collect/github"
+	oktacollect "github.com/jakekiernan/nhi-census/internal/collect/okta"
+	"github.com/jakekiernan/nhi-census/internal/diff"
 	"github.com/jakekiernan/nhi-census/internal/owner"
 	"github.com/jakekiernan/nhi-census/internal/report"
 	"github.com/jakekiernan/nhi-census/internal/risk"
@@ -37,7 +39,7 @@ func NewRoot() *cobra.Command {
 		SilenceUsage:  true,
 		SilenceErrors: true,
 	}
-	root.AddCommand(newScanCmd(), newReportCmd(), newVersionCmd())
+	root.AddCommand(newScanCmd(), newReportCmd(), newDiffCmd(), newVersionCmd())
 	return root
 }
 
@@ -64,6 +66,7 @@ func newScanCmd() *cobra.Command {
 		maxKeyAgeDay int
 		gcpProject   string
 		githubOrg    string
+		oktaOrg      string
 	)
 	cmd := &cobra.Command{
 		Use:   "scan",
@@ -73,7 +76,7 @@ func newScanCmd() *cobra.Command {
 				return fmt.Errorf("use either --demo or --collectors, not both")
 			}
 			if !demoMode && collectors == "" {
-				return fmt.Errorf("specify --demo or --collectors aws,gcp,github")
+				return fmt.Errorf("specify --demo or --collectors aws,gcp,github,okta")
 			}
 			if outDir == "" {
 				outDir = "out"
@@ -97,7 +100,7 @@ func newScanCmd() *cobra.Command {
 				cols = []collect.Collector{demo.Collector{Path: fixture}}
 				now = demo.ClockNow
 			} else {
-				built, err := buildCollectors(cmd.Context(), collectors, gcpProject, githubOrg)
+				built, err := buildCollectors(cmd.Context(), collectors, gcpProject, githubOrg, oktaOrg)
 				if err != nil {
 					return err
 				}
@@ -148,10 +151,11 @@ func newScanCmd() *cobra.Command {
 	cmd.Flags().IntVar(&maxKeyAgeDay, "max-key-age-days", 90, "age in days before a static credential is long-lived")
 	cmd.Flags().StringVar(&gcpProject, "gcp-project", "", "GCP project ID for the gcp collector")
 	cmd.Flags().StringVar(&githubOrg, "github-org", "", "GitHub organization for the github collector")
+	cmd.Flags().StringVar(&oktaOrg, "okta-org", "", "Okta org URL for the okta collector")
 	return cmd
 }
 
-func buildCollectors(ctx context.Context, list, gcpProject, githubOrg string) ([]collect.Collector, error) {
+func buildCollectors(ctx context.Context, list, gcpProject, githubOrg, oktaOrg string) ([]collect.Collector, error) {
 	var out []collect.Collector
 	for _, name := range strings.Split(list, ",") {
 		name = strings.TrimSpace(name)
@@ -175,8 +179,10 @@ func buildCollectors(ctx context.Context, list, gcpProject, githubOrg string) ([
 				return nil, fmt.Errorf("--github-org is required for the github collector")
 			}
 			out = append(out, ghcollect.Collector{Org: githubOrg})
+		case "okta":
+			out = append(out, oktacollect.Collector{OrgURL: oktaOrg})
 		default:
-			return nil, fmt.Errorf("unknown collector %q (supported: aws, gcp, github)", name)
+			return nil, fmt.Errorf("unknown collector %q (supported: aws, gcp, github, okta)", name)
 		}
 	}
 	if len(out) == 0 {
@@ -219,6 +225,41 @@ func newReportCmd() *cobra.Command {
 	cmd.Flags().StringVar(&dbPath, "db", "", "SQLite census database")
 	cmd.Flags().StringVar(&outDir, "out-dir", "out", "directory for reports")
 	cmd.Flags().StringVar(&runID, "run", "", "run ID (default: latest)")
+	return cmd
+}
+
+func newDiffCmd() *cobra.Command {
+	var fromPath, toPath string
+	cmd := &cobra.Command{
+		Use:   "diff",
+		Short: "Compare two census databases and show new risky identities",
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			if fromPath == "" || toPath == "" {
+				return fmt.Errorf("--from and --to are required")
+			}
+			fromDB, err := store.Open(fromPath)
+			if err != nil {
+				return err
+			}
+			defer func() { _ = fromDB.Close() }()
+			toDB, err := store.Open(toPath)
+			if err != nil {
+				return err
+			}
+			defer func() { _ = toDB.Close() }()
+			prev, err := fromDB.LoadInventory(cmd.Context(), "")
+			if err != nil {
+				return err
+			}
+			next, err := toDB.LoadInventory(cmd.Context(), "")
+			if err != nil {
+				return err
+			}
+			return diff.Write(cmd.OutOrStdout(), diff.Compare(prev, next))
+		},
+	}
+	cmd.Flags().StringVar(&fromPath, "from", "", "baseline census SQLite database")
+	cmd.Flags().StringVar(&toPath, "to", "", "newer census SQLite database")
 	return cmd
 }
 

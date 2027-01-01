@@ -146,14 +146,30 @@ type oidcSub struct {
 }
 
 func (a *apiClient) installations(ctx context.Context) ([]model.Identity, error) {
-	var wrap struct {
-		Installations []installation `json:"installations"`
-	}
-	if err := a.get(ctx, "/orgs/"+url.PathEscape(a.org)+"/installations", &wrap); err != nil {
-		return nil, err
+	var all []installation
+	next := a.base + "/orgs/" + url.PathEscape(a.org) + "/installations?per_page=100"
+	for next != "" {
+		body, link, status, err := a.doGetRaw(ctx, next)
+		if err != nil {
+			return nil, err
+		}
+		if status >= 300 {
+			return nil, fmt.Errorf("github GET installations: HTTP %d: %s", status, truncate(body))
+		}
+		var wrap struct {
+			Installations []installation `json:"installations"`
+		}
+		if err := json.Unmarshal(body, &wrap); err != nil {
+			return nil, fmt.Errorf("github decode installations: %w", err)
+		}
+		all = append(all, wrap.Installations...)
+		next = nextLink(link)
+		if next != "" && !strings.HasPrefix(next, a.base) {
+			return nil, fmt.Errorf("github pagination refused off-host next link")
+		}
 	}
 	var out []model.Identity
-	for _, inst := range wrap.Installations {
+	for _, inst := range all {
 		id := model.Identity{
 			Platform: model.PlatformGitHub,
 			NativeID: fmt.Sprintf("app:%d", inst.ID),
@@ -179,7 +195,7 @@ func (a *apiClient) installations(ctx context.Context) ([]model.Identity, error)
 
 func (a *apiClient) repos(ctx context.Context) ([]repo, error) {
 	var repos []repo
-	if err := a.get(ctx, "/orgs/"+url.PathEscape(a.org)+"/repos?per_page=100", &repos); err != nil {
+	if err := a.getPages(ctx, "/orgs/"+url.PathEscape(a.org)+"/repos?per_page=100", &repos); err != nil {
 		return nil, err
 	}
 	return repos, nil
@@ -187,8 +203,8 @@ func (a *apiClient) repos(ctx context.Context) ([]repo, error) {
 
 func (a *apiClient) deployKeys(ctx context.Context, r repo) ([]model.Identity, error) {
 	var keys []deployKey
-	path := "/repos/" + r.FullName + "/keys"
-	if err := a.get(ctx, path, &keys); err != nil {
+	path := "/repos/" + r.FullName + "/keys?per_page=100"
+	if err := a.getPages(ctx, path, &keys); err != nil {
 		return nil, err
 	}
 	var out []model.Identity
@@ -249,7 +265,7 @@ func (a *apiClient) oidc(ctx context.Context, r repo) (*model.Identity, error) {
 
 func (a *apiClient) fineGrainedPATs(ctx context.Context) ([]model.Identity, error) {
 	var tokens []pat
-	err := a.getAllowNotFound(ctx, "/orgs/"+url.PathEscape(a.org)+"/personal-access-tokens", &tokens)
+	err := a.getPagesAllowNotFound(ctx, "/orgs/"+url.PathEscape(a.org)+"/personal-access-tokens?per_page=100", &tokens)
 	if err != nil {
 		return nil, err
 	}
@@ -283,7 +299,7 @@ func (a *apiClient) fineGrainedPATs(ctx context.Context) ([]model.Identity, erro
 func (a *apiClient) classicPATAuthorizations(ctx context.Context) ([]model.Identity, error) {
 	var auths []credAuth
 	// Available on SAML SSO organizations. 404 means the API is not visible; skip.
-	err := a.getAllowNotFound(ctx, "/orgs/"+url.PathEscape(a.org)+"/credential-authorizations", &auths)
+	err := a.getPagesAllowNotFound(ctx, "/orgs/"+url.PathEscape(a.org)+"/credential-authorizations?per_page=100", &auths)
 	if err != nil {
 		return nil, err
 	}
@@ -317,36 +333,94 @@ func (a *apiClient) classicPATAuthorizations(ctx context.Context) ([]model.Ident
 	return out, nil
 }
 
-func (a *apiClient) get(ctx context.Context, path string, dest any) error {
-	return a.doGet(ctx, path, dest, false)
-}
-
 func (a *apiClient) getAllowNotFound(ctx context.Context, path string, dest any) error {
 	return a.doGet(ctx, path, dest, true)
 }
 
+func (a *apiClient) getPages(ctx context.Context, path string, dest any) error {
+	return a.doGetPages(ctx, path, dest, false)
+}
+
+func (a *apiClient) getPagesAllowNotFound(ctx context.Context, path string, dest any) error {
+	return a.doGetPages(ctx, path, dest, true)
+}
+
+func (a *apiClient) doGetPages(ctx context.Context, path string, dest any, allowNotFound bool) error {
+	next := a.base + path
+	first := true
+	for next != "" {
+		body, link, status, err := a.doGetRaw(ctx, next)
+		if err != nil {
+			return err
+		}
+		if status == http.StatusNotFound && allowNotFound && first {
+			return nil
+		}
+		if status >= 300 {
+			return fmt.Errorf("github GET %s: HTTP %d: %s", path, status, truncate(body))
+		}
+		if len(body) > 0 {
+			var page []json.RawMessage
+			if err := json.Unmarshal(body, &page); err != nil {
+				return fmt.Errorf("github decode page %s: %w", path, err)
+			}
+			if err := appendJSONArray(dest, page); err != nil {
+				return err
+			}
+		}
+		next = nextLink(link)
+		if next != "" && !strings.HasPrefix(next, a.base) {
+			return fmt.Errorf("github pagination refused off-host next link")
+		}
+		first = false
+	}
+	return nil
+}
+
+func appendJSONArray(dest any, page []json.RawMessage) error {
+	existing, err := json.Marshal(dest)
+	if err != nil {
+		return err
+	}
+	var cur []json.RawMessage
+	if string(existing) != "null" {
+		if err := json.Unmarshal(existing, &cur); err != nil {
+			return err
+		}
+	}
+	cur = append(cur, page...)
+	out, err := json.Marshal(cur)
+	if err != nil {
+		return err
+	}
+	return json.Unmarshal(out, dest)
+}
+
+func nextLink(header string) string {
+	for _, part := range strings.Split(header, ",") {
+		part = strings.TrimSpace(part)
+		if !strings.Contains(part, `rel="next"`) {
+			continue
+		}
+		start := strings.Index(part, "<")
+		end := strings.Index(part, ">")
+		if start >= 0 && end > start {
+			return part[start+1 : end]
+		}
+	}
+	return ""
+}
+
 func (a *apiClient) doGet(ctx context.Context, path string, dest any, allowNotFound bool) error {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, a.base+path, nil)
+	body, _, status, err := a.doGetRaw(ctx, a.base+path)
 	if err != nil {
 		return err
 	}
-	req.Header.Set("Accept", "application/vnd.github+json")
-	req.Header.Set("Authorization", "Bearer "+a.token)
-	req.Header.Set("X-GitHub-Api-Version", "2022-11-28")
-	res, err := a.http.Do(req)
-	if err != nil {
-		return err
-	}
-	defer func() { _ = res.Body.Close() }()
-	body, err := io.ReadAll(res.Body)
-	if err != nil {
-		return err
-	}
-	if res.StatusCode == http.StatusNotFound && allowNotFound {
+	if status == http.StatusNotFound && allowNotFound {
 		return nil
 	}
-	if res.StatusCode >= 300 {
-		return fmt.Errorf("github GET %s: HTTP %d: %s", path, res.StatusCode, truncate(body))
+	if status >= 300 {
+		return fmt.Errorf("github GET %s: HTTP %d: %s", path, status, truncate(body))
 	}
 	if len(body) == 0 {
 		return nil
@@ -355,6 +429,26 @@ func (a *apiClient) doGet(ctx context.Context, path string, dest any, allowNotFo
 		return fmt.Errorf("github decode %s: %w", path, err)
 	}
 	return nil
+}
+
+func (a *apiClient) doGetRaw(ctx context.Context, rawURL string) ([]byte, string, int, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, rawURL, nil)
+	if err != nil {
+		return nil, "", 0, err
+	}
+	req.Header.Set("Accept", "application/vnd.github+json")
+	req.Header.Set("Authorization", "Bearer "+a.token)
+	req.Header.Set("X-GitHub-Api-Version", "2022-11-28")
+	res, err := a.http.Do(req)
+	if err != nil {
+		return nil, "", 0, err
+	}
+	defer func() { _ = res.Body.Close() }()
+	body, err := io.ReadAll(res.Body)
+	if err != nil {
+		return nil, "", 0, err
+	}
+	return body, res.Header.Get("Link"), res.StatusCode, nil
 }
 
 func parseTime(s string) (time.Time, bool) {

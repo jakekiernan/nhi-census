@@ -1,8 +1,6 @@
 # nhi-census
 
-Non-human identities — IAM users, roles, service accounts, GitHub Apps, deploy keys, PATs, and API tokens — accumulate faster than humans do, and they often have no owner, stale keys, or admin rights. **nhi-census** is a read-only Go CLI that inventories those identities, links each one to an owner, and flags governance risk. It never writes to or changes a cloud or SaaS resource.
-
-`--demo` runs the full pipeline offline on synthetic fixtures. Live AWS, GCP, and GitHub collectors use only read APIs. The Okta collector lands in a later pull request.
+Non-human identities — IAM users, roles, service accounts, GitHub Apps, deploy keys, PATs, and API tokens — accumulate faster than humans do, and they often have no owner, stale keys, or admin rights. **nhi-census** is a read-only Go CLI that inventories those identities across AWS, GCP, GitHub, and Okta, links each one to an owner, and flags governance risk. It never writes to or changes a cloud or SaaS resource.
 
 ## 30-second quickstart
 
@@ -12,7 +10,7 @@ cd nhi-census
 make demo
 ```
 
-`make demo` builds the CLI, scans the synthetic inventory, and writes reports under `demo-out/`. No cloud credentials are required.
+`make demo` builds the CLI, scans a synthetic inventory, and writes reports under `demo-out/`. No cloud credentials are required.
 
 Open `demo-out/report.html` in a browser. Other artifacts: `census.json`, `identities.csv`, `findings.csv`, `census.sarif`, and `census.db`.
 
@@ -40,20 +38,18 @@ top findings:
 
 ```mermaid
 flowchart LR
-  CLI[CLI scan / report] --> ORCH[Census orchestrator]
+  CLI[CLI scan / report / diff] --> ORCH[Census orchestrator]
   ORCH --> COL[Collector interface]
   COL --> DEMO[Demo fixtures]
-  COL -.-> AWS[AWS IAM]
-  COL -.-> GCP[GCP IAM]
-  COL -.-> GH[GitHub org]
-  COL -.-> OKTA[Okta]
+  COL --> AWS[AWS IAM]
+  COL --> GCP[GCP IAM]
+  COL --> GH[GitHub org]
+  COL --> OKTA[Okta]
   ORCH --> OWN[Ownership resolver]
   ORCH --> RISK[Risk rules]
   ORCH --> DB[(SQLite)]
   DB --> RPT[Terminal / CSV / JSON / HTML / SARIF]
 ```
-
-The Okta collector is planned for the next milestone. Demo, AWS, GCP, and GitHub collectors work today.
 
 ## Ownership
 
@@ -78,28 +74,24 @@ Resolution order:
 
 ## Collectors and permissions
 
-Live collectors are not in this milestone. The intended least-privilege read permissions will be documented with each collector:
-
-| Platform | Status | Read access |
+| Platform | What it inventories | Read access |
 | --- | --- | --- |
-| Demo fixtures | Available | Local files only |
-| AWS IAM | Available | See [docs/permissions/aws-readonly.json](docs/permissions/aws-readonly.json): IAM Get/List, `sts:GetCallerIdentity`, optional `cloudtrail:LookupEvents` |
-| GCP IAM | Available | See [docs/permissions/gcp.md](docs/permissions/gcp.md) |
-| GitHub org | Available | See [docs/permissions/github.md](docs/permissions/github.md). Classic PATs are visible only on SAML SSO orgs |
-| Okta | Planned | Read-only API token and app scopes |
+| Demo fixtures | Synthetic AWS, GCP, GitHub, and Okta identities | Local files only |
+| AWS IAM | Users with access keys, key age and last used, roles, trust policies, attached and inline policies | [docs/permissions/aws-readonly.json](docs/permissions/aws-readonly.json) |
+| GCP IAM | Service accounts, user-managed keys and key age, project IAM bindings | [docs/permissions/gcp.md](docs/permissions/gcp.md) |
+| GitHub org | Apps, deploy keys, fine-grained PATs, classic PATs on SAML SSO orgs, Actions OIDC subject customization | [docs/permissions/github.md](docs/permissions/github.md) |
+| Okta | API tokens, OAuth service apps and scopes | [docs/permissions/okta.md](docs/permissions/okta.md) |
+
+Classic GitHub PATs that are not SSO-authorized are not visible through org APIs. The census under-counts them.
+
+## Live scans
 
 ```bash
 nhi-census scan --collectors aws --owners owners.yaml --out-dir out
 nhi-census scan --collectors gcp --gcp-project synth-prod --out-dir out
 GITHUB_TOKEN=... nhi-census scan --collectors github --github-org examplecorp --out-dir out
-```
-
-## Commands
-
-```bash
-nhi-census scan --demo --out-dir out --db out/census.db
-nhi-census report --db out/census.db --out-dir out
-nhi-census version
+OKTA_ORG_URL=https://examplecorp.okta.com OKTA_API_TOKEN=... nhi-census scan --collectors okta --out-dir out
+nhi-census diff --from yesterday/census.db --to out/census.db
 ```
 
 `--stale-days` and `--max-key-age-days` default to 90.
@@ -116,11 +108,9 @@ CI runs tests, coverage, `make demo`, golangci-lint, and govulncheck. Tests use 
 
 ## Roadmap
 
-- AWS, GCP, GitHub, and Okta collectors
-- `diff` of two runs
-- Azure / Entra ID
+- Azure / Entra ID service principals and app registrations
 - Kubernetes service accounts
-- HashiCorp Vault
+- HashiCorp Vault auth methods and tokens
 
 ## License
 
