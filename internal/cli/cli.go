@@ -15,6 +15,8 @@ import (
 	"github.com/jakekiernan/nhi-census/internal/collect"
 	awscollect "github.com/jakekiernan/nhi-census/internal/collect/aws"
 	"github.com/jakekiernan/nhi-census/internal/collect/demo"
+	gcpcollect "github.com/jakekiernan/nhi-census/internal/collect/gcp"
+	ghcollect "github.com/jakekiernan/nhi-census/internal/collect/github"
 	"github.com/jakekiernan/nhi-census/internal/owner"
 	"github.com/jakekiernan/nhi-census/internal/report"
 	"github.com/jakekiernan/nhi-census/internal/risk"
@@ -60,6 +62,8 @@ func newScanCmd() *cobra.Command {
 		outDir       string
 		staleDays    int
 		maxKeyAgeDay int
+		gcpProject   string
+		githubOrg    string
 	)
 	cmd := &cobra.Command{
 		Use:   "scan",
@@ -69,7 +73,7 @@ func newScanCmd() *cobra.Command {
 				return fmt.Errorf("use either --demo or --collectors, not both")
 			}
 			if !demoMode && collectors == "" {
-				return fmt.Errorf("specify --demo or --collectors aws")
+				return fmt.Errorf("specify --demo or --collectors aws,gcp,github")
 			}
 			if outDir == "" {
 				outDir = "out"
@@ -93,7 +97,7 @@ func newScanCmd() *cobra.Command {
 				cols = []collect.Collector{demo.Collector{Path: fixture}}
 				now = demo.ClockNow
 			} else {
-				built, err := buildCollectors(cmd.Context(), collectors)
+				built, err := buildCollectors(cmd.Context(), collectors, gcpProject, githubOrg)
 				if err != nil {
 					return err
 				}
@@ -142,10 +146,12 @@ func newScanCmd() *cobra.Command {
 	cmd.Flags().StringVar(&outDir, "out-dir", "out", "directory for reports")
 	cmd.Flags().IntVar(&staleDays, "stale-days", 90, "unused days before an identity is stale")
 	cmd.Flags().IntVar(&maxKeyAgeDay, "max-key-age-days", 90, "age in days before a static credential is long-lived")
+	cmd.Flags().StringVar(&gcpProject, "gcp-project", "", "GCP project ID for the gcp collector")
+	cmd.Flags().StringVar(&githubOrg, "github-org", "", "GitHub organization for the github collector")
 	return cmd
 }
 
-func buildCollectors(ctx context.Context, list string) ([]collect.Collector, error) {
+func buildCollectors(ctx context.Context, list, gcpProject, githubOrg string) ([]collect.Collector, error) {
 	var out []collect.Collector
 	for _, name := range strings.Split(list, ",") {
 		name = strings.TrimSpace(name)
@@ -159,8 +165,18 @@ func buildCollectors(ctx context.Context, list string) ([]collect.Collector, err
 				return nil, err
 			}
 			out = append(out, awscollect.Collector{Client: client})
+		case "gcp":
+			if gcpProject == "" {
+				return nil, fmt.Errorf("--gcp-project is required for the gcp collector")
+			}
+			out = append(out, gcpcollect.Collector{Project: gcpProject})
+		case "github":
+			if githubOrg == "" {
+				return nil, fmt.Errorf("--github-org is required for the github collector")
+			}
+			out = append(out, ghcollect.Collector{Org: githubOrg})
 		default:
-			return nil, fmt.Errorf("unknown collector %q (supported: aws)", name)
+			return nil, fmt.Errorf("unknown collector %q (supported: aws, gcp, github)", name)
 		}
 	}
 	if len(out) == 0 {

@@ -63,4 +63,12 @@ Unit tests cover ownership priority, each risk rule (positive and negative), SQL
 
 The SDK client checks `readonly.AllowAWSAction` before every call. Least-privilege policy JSON is in `docs/permissions/aws-readonly.json`.
 
-GCP, GitHub, and Okta collectors are specified in `docs/plan.md` and will extend this file when they land.
+## GCP collector
+
+Lists service accounts and user-managed keys over HTTPS GET. Project IAM bindings come from `projects.getIamPolicy`, a read that uses POST. The GCP HTTP client allows that POST and refuses other mutating calls. `roles/owner` and `roles/editor` are treated as admin.
+
+## GitHub collector
+
+Lists org App installations, deploy keys, fine-grained PATs, SSO credential authorizations for classic PATs, and per-repo Actions OIDC subject customization. Default OIDC subject claims include repo and ref, so they are not flagged. A custom subject that omits repo or ref/environment is unconstrained. Classic PATs outside SAML SSO orgs are not visible.
+
+The Okta collector is specified in `docs/plan.md` and will extend this file when it lands.

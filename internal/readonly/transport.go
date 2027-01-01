@@ -11,12 +11,21 @@ import (
 // REST collectors (GCP, GitHub, Okta) must use this transport.
 type Transport struct {
 	Base http.RoundTripper
+	// AllowPOST, if set, may permit a documented read that uses POST.
+	AllowPOST func(*http.Request) bool
 }
 
-// RoundTrip rejects any method other than GET or HEAD.
+// RoundTrip rejects mutating methods. GET and HEAD always pass. POST passes
+// only when AllowPOST returns true.
 func (t Transport) RoundTrip(req *http.Request) (*http.Response, error) {
 	method := strings.ToUpper(req.Method)
-	if method != http.MethodGet && method != http.MethodHead {
+	switch method {
+	case http.MethodGet, http.MethodHead:
+	case http.MethodPost:
+		if t.AllowPOST == nil || !t.AllowPOST(req) {
+			return nil, fmt.Errorf("read-only transport refused %s %s", req.Method, req.URL.Redacted())
+		}
+	default:
 		return nil, fmt.Errorf("read-only transport refused %s %s", req.Method, req.URL.Redacted())
 	}
 	base := t.Base
@@ -26,9 +35,19 @@ func (t Transport) RoundTrip(req *http.Request) (*http.Response, error) {
 	return base.RoundTrip(req)
 }
 
+// GCPGetIAMPolicyPOST allows the Resource Manager getIamPolicy read, which is POST.
+func GCPGetIAMPolicyPOST(req *http.Request) bool {
+	return strings.HasSuffix(req.URL.Path, ":getIamPolicy")
+}
+
 // Client returns an HTTP client that cannot mutate remote state over REST.
 func Client() *http.Client {
 	return &http.Client{Transport: Transport{Base: http.DefaultTransport}}
+}
+
+// GCPClient returns an HTTP client that allows GET/HEAD and POST getIamPolicy.
+func GCPClient() *http.Client {
+	return &http.Client{Transport: Transport{Base: http.DefaultTransport, AllowPOST: GCPGetIAMPolicyPOST}}
 }
 
 // AWSReadActions is the allowlist of AWS query actions the AWS collector may call.

@@ -10,10 +10,12 @@ require (
 	github.com/aws/aws-sdk-go-v2/service/sts v1.57.6
 	github.com/spf13/cobra v1.10.2
 	go.yaml.in/yaml/v3 v3.0.6
+	golang.org/x/oauth2 v0.38.0
 	modernc.org/sqlite v1.64.0
 )
 
 require (
+	cloud.google.com/go/compute/metadata v0.3.0 // indirect
 	github.com/aws/aws-sdk-go-v2/credentials v1.22.6 // indirect
 	github.com/aws/aws-sdk-go-v2/feature/ec2/imds v1.20.20 // indirect
 	github.com/aws/aws-sdk-go-v2/internal/configsources v1.5.23 // indirect

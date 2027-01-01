@@ -2,7 +2,7 @@
 
 Non-human identities — IAM users, roles, service accounts, GitHub Apps, deploy keys, PATs, and API tokens — accumulate faster than humans do, and they often have no owner, stale keys, or admin rights. **nhi-census** is a read-only Go CLI that inventories those identities, links each one to an owner, and flags governance risk. It never writes to or changes a cloud or SaaS resource.
 
-`--demo` runs the full pipeline offline on synthetic fixtures. A live AWS IAM collector is also available and uses only read APIs. GCP, GitHub, and Okta collectors land in later pull requests.
+`--demo` runs the full pipeline offline on synthetic fixtures. Live AWS, GCP, and GitHub collectors use only read APIs. The Okta collector lands in a later pull request.
 
 ## 30-second quickstart
 
@@ -53,7 +53,7 @@ flowchart LR
   DB --> RPT[Terminal / CSV / JSON / HTML / SARIF]
 ```
 
-Dashed collectors are planned for later milestones. Demo and AWS collectors work today.
+The Okta collector is planned for the next milestone. Demo, AWS, GCP, and GitHub collectors work today.
 
 ## Ownership
 
@@ -84,14 +84,14 @@ Live collectors are not in this milestone. The intended least-privilege read per
 | --- | --- | --- |
 | Demo fixtures | Available | Local files only |
 | AWS IAM | Available | See [docs/permissions/aws-readonly.json](docs/permissions/aws-readonly.json): IAM Get/List, `sts:GetCallerIdentity`, optional `cloudtrail:LookupEvents` |
-| GCP IAM | Planned | Service account viewer + project `getIamPolicy` |
-| GitHub org | Planned | Read-only org/repo administration scopes |
+| GCP IAM | Available | See [docs/permissions/gcp.md](docs/permissions/gcp.md) |
+| GitHub org | Available | See [docs/permissions/github.md](docs/permissions/github.md). Classic PATs are visible only on SAML SSO orgs |
 | Okta | Planned | Read-only API token and app scopes |
-
-Live AWS scan (credentials from the standard AWS chain):
 
 ```bash
 nhi-census scan --collectors aws --owners owners.yaml --out-dir out
+nhi-census scan --collectors gcp --gcp-project synth-prod --out-dir out
+GITHUB_TOKEN=... nhi-census scan --collectors github --github-org examplecorp --out-dir out
 ```
 
 ## Commands
