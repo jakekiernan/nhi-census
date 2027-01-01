@@ -7,7 +7,6 @@
       "Action": [
         "sts:GetCallerIdentity",
         "iam:ListUsers",
-        "iam:GetUser",
         "iam:ListUserTags",
         "iam:ListAccessKeys",
         "iam:GetAccessKeyLastUsed",

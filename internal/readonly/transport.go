@@ -55,7 +55,6 @@ func GCPClient() *http.Client {
 var AWSReadActions = map[string]struct{}{
 	"GetCallerIdentity":        {},
 	"ListUsers":                {},
-	"GetUser":                  {},
 	"ListUserTags":             {},
 	"ListAccessKeys":           {},
 	"GetAccessKeyLastUsed":     {},

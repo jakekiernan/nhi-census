@@ -108,3 +108,35 @@ func TestOIDCDefaultIsConstrained(t *testing.T) {
 		t.Fatalf("default OIDC should not emit an identity, got %+v", ids)
 	}
 }
+
+func TestOIDCNotFoundSkipped(t *testing.T) {
+	t.Parallel()
+	mux := http.NewServeMux()
+	mux.HandleFunc("/orgs/examplecorp/installations", func(w http.ResponseWriter, _ *http.Request) {
+		_ = json.NewEncoder(w).Encode(map[string]any{"installations": []any{}})
+	})
+	mux.HandleFunc("/orgs/examplecorp/repos", func(w http.ResponseWriter, _ *http.Request) {
+		_ = json.NewEncoder(w).Encode([]map[string]string{{"name": "payments", "full_name": "examplecorp/payments"}})
+	})
+	mux.HandleFunc("/repos/examplecorp/payments/keys", func(w http.ResponseWriter, _ *http.Request) {
+		_ = json.NewEncoder(w).Encode([]any{})
+	})
+	mux.HandleFunc("/repos/examplecorp/payments/actions/oidc/customization/sub", func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusNotFound)
+	})
+	mux.HandleFunc("/orgs/examplecorp/personal-access-tokens", func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusNotFound)
+	})
+	mux.HandleFunc("/orgs/examplecorp/credential-authorizations", func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusNotFound)
+	})
+	srv := httptest.NewServer(mux)
+	t.Cleanup(srv.Close)
+	ids, err := Collector{Org: "examplecorp", Token: "t", BaseURL: srv.URL, HTTPClient: srv.Client()}.Collect(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(ids) != 0 {
+		t.Fatalf("OIDC 404 should not invent an identity, got %+v", ids)
+	}
+}

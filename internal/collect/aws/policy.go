@@ -12,6 +12,26 @@ type policyDocument struct {
 
 type statements []statement
 
+func (s *statements) UnmarshalJSON(b []byte) error {
+	if string(b) == "null" {
+		return nil
+	}
+	if len(b) > 0 && b[0] == '{' {
+		var one statement
+		if err := json.Unmarshal(b, &one); err != nil {
+			return err
+		}
+		*s = []statement{one}
+		return nil
+	}
+	var many []statement
+	if err := json.Unmarshal(b, &many); err != nil {
+		return err
+	}
+	*s = many
+	return nil
+}
+
 type statement struct {
 	Effect    string          `json:"Effect"`
 	Action    stringOrSlice   `json:"Action"`

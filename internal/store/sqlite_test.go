@@ -75,6 +75,33 @@ func TestSaveAndLoadInventory(t *testing.T) {
 	}
 }
 
+func TestLatestRunSameStartedAt(t *testing.T) {
+	t.Parallel()
+	db, err := Open(filepath.Join(t.TempDir(), "census.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
+
+	started := time.Date(2026, 12, 15, 0, 0, 0, 0, time.UTC)
+	ctx := context.Background()
+	for _, id := range []string{"run-a", "run-b"} {
+		inv := model.Inventory{
+			Run: model.Run{ID: id, StartedAt: started, FinishedAt: started, Demo: true, Collectors: []string{"demo"}},
+		}
+		if err := db.SaveInventory(ctx, inv); err != nil {
+			t.Fatal(err)
+		}
+	}
+	latest, err := db.LoadInventory(ctx, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if latest.Run.ID != "run-b" {
+		t.Fatalf("latest = %s, want run-b", latest.Run.ID)
+	}
+}
+
 func TestLoadMissingRun(t *testing.T) {
 	t.Parallel()
 	db, err := Open(":memory:")

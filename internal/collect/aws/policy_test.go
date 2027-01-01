@@ -33,3 +33,19 @@ func TestURLEncodedPolicy(t *testing.T) {
 		t.Fatal("expected admin from encoded policy")
 	}
 }
+
+func TestStatementObject(t *testing.T) {
+	t.Parallel()
+	doc, err := decodePolicy(`{"Statement":{"Effect":"Allow","Action":"*","Resource":"*"}}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	admin, wildcard := analyzePermissions(nil, []policyDocument{doc})
+	if !admin || !wildcard {
+		t.Fatalf("Statement object admin=%v wildcard=%v", admin, wildcard)
+	}
+	_, external, _ := analyzeTrust("111122223333", `{"Statement":{"Effect":"Allow","Principal":{"AWS":"arn:aws:iam::444455556666:root"},"Action":"sts:AssumeRole"}}`)
+	if !external {
+		t.Fatal("Statement object trust policy should flag external trust")
+	}
+}

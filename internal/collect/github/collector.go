@@ -239,8 +239,13 @@ func (a *apiClient) deployKeys(ctx context.Context, r repo) ([]model.Identity, e
 func (a *apiClient) oidc(ctx context.Context, r repo) (*model.Identity, error) {
 	var sub oidcSub
 	path := "/repos/" + r.FullName + "/actions/oidc/customization/sub"
-	if err := a.getAllowNotFound(ctx, path, &sub); err != nil {
+	found, err := a.getAllowNotFound(ctx, path, &sub)
+	if err != nil {
 		return nil, err
+	}
+	if !found {
+		// 404 means the customization is unknown; do not invent an unconstrained trust.
+		return nil, nil
 	}
 	if sub.UseDefault && len(sub.IncludeClaimKeys) == 0 {
 		// Default subject includes repo and ref/environment. Not unconstrained.
@@ -333,7 +338,7 @@ func (a *apiClient) classicPATAuthorizations(ctx context.Context) ([]model.Ident
 	return out, nil
 }
 
-func (a *apiClient) getAllowNotFound(ctx context.Context, path string, dest any) error {
+func (a *apiClient) getAllowNotFound(ctx context.Context, path string, dest any) (bool, error) {
 	return a.doGet(ctx, path, dest, true)
 }
 
@@ -411,24 +416,24 @@ func nextLink(header string) string {
 	return ""
 }
 
-func (a *apiClient) doGet(ctx context.Context, path string, dest any, allowNotFound bool) error {
+func (a *apiClient) doGet(ctx context.Context, path string, dest any, allowNotFound bool) (bool, error) {
 	body, _, status, err := a.doGetRaw(ctx, a.base+path)
 	if err != nil {
-		return err
+		return false, err
 	}
 	if status == http.StatusNotFound && allowNotFound {
-		return nil
+		return false, nil
 	}
 	if status >= 300 {
-		return fmt.Errorf("github GET %s: HTTP %d: %s", path, status, truncate(body))
+		return false, fmt.Errorf("github GET %s: HTTP %d: %s", path, status, truncate(body))
 	}
 	if len(body) == 0 {
-		return nil
+		return true, nil
 	}
 	if err := json.Unmarshal(body, dest); err != nil {
-		return fmt.Errorf("github decode %s: %w", path, err)
+		return false, fmt.Errorf("github decode %s: %w", path, err)
 	}
-	return nil
+	return true, nil
 }
 
 func (a *apiClient) doGetRaw(ctx context.Context, rawURL string) ([]byte, string, int, error) {

@@ -86,12 +86,15 @@ Classic GitHub PATs that are not SSO-authorized are not visible through org APIs
 
 ## Live scans
 
+`make demo` writes `bin/nhi-census`. Use that binary, or put it on `PATH`.
+
 ```bash
-nhi-census scan --collectors aws --owners owners.yaml --out-dir out
-nhi-census scan --collectors gcp --gcp-project synth-prod --out-dir out
-GITHUB_TOKEN=... nhi-census scan --collectors github --github-org examplecorp --out-dir out
-OKTA_ORG_URL=https://examplecorp.okta.com OKTA_API_TOKEN=... nhi-census scan --collectors okta --out-dir out
-nhi-census diff --from yesterday/census.db --to out/census.db
+make build
+./bin/nhi-census scan --collectors aws --owners fixtures/demo/owners.yaml --out-dir out
+./bin/nhi-census scan --collectors gcp --gcp-project synth-prod --out-dir out
+GITHUB_TOKEN=... ./bin/nhi-census scan --collectors github --github-org examplecorp --out-dir out
+OKTA_ORG_URL=https://examplecorp.okta.com OKTA_API_TOKEN=... ./bin/nhi-census scan --collectors okta --out-dir out
+./bin/nhi-census diff --from yesterday/census.db --to out/census.db
 ```
 
 `--stale-days` and `--max-key-age-days` default to 90.
