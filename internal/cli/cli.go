@@ -6,12 +6,14 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/spf13/cobra"
 
 	"github.com/jakekiernan/nhi-census/internal/census"
 	"github.com/jakekiernan/nhi-census/internal/collect"
+	awscollect "github.com/jakekiernan/nhi-census/internal/collect/aws"
 	"github.com/jakekiernan/nhi-census/internal/collect/demo"
 	"github.com/jakekiernan/nhi-census/internal/owner"
 	"github.com/jakekiernan/nhi-census/internal/report"
@@ -51,6 +53,7 @@ func newVersionCmd() *cobra.Command {
 func newScanCmd() *cobra.Command {
 	var (
 		demoMode     bool
+		collectors   string
 		fixture      string
 		ownersPath   string
 		dbPath       string
@@ -62,14 +65,11 @@ func newScanCmd() *cobra.Command {
 		Use:   "scan",
 		Short: "Collect identities, resolve owners, evaluate risk, and write reports",
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			if !demoMode {
-				return fmt.Errorf("live collectors are not enabled in this build yet; re-run with --demo")
+			if demoMode && collectors != "" {
+				return fmt.Errorf("use either --demo or --collectors, not both")
 			}
-			if fixture == "" {
-				fixture = defaultFixture("identities.json")
-			}
-			if ownersPath == "" {
-				ownersPath = defaultFixture("owners.yaml")
+			if !demoMode && collectors == "" {
+				return fmt.Errorf("specify --demo or --collectors aws")
 			}
 			if outDir == "" {
 				outDir = "out"
@@ -80,6 +80,26 @@ func newScanCmd() *cobra.Command {
 			if err := os.MkdirAll(outDir, 0o750); err != nil {
 				return err
 			}
+
+			var cols []collect.Collector
+			now := time.Now().UTC()
+			if demoMode {
+				if fixture == "" {
+					fixture = defaultFixture("identities.json")
+				}
+				if ownersPath == "" {
+					ownersPath = defaultFixture("owners.yaml")
+				}
+				cols = []collect.Collector{demo.Collector{Path: fixture}}
+				now = demo.ClockNow
+			} else {
+				built, err := buildCollectors(cmd.Context(), collectors)
+				if err != nil {
+					return err
+				}
+				cols = built
+			}
+
 			mapping, err := owner.LoadMapping(ownersPath)
 			if err != nil {
 				return err
@@ -90,16 +110,15 @@ func newScanCmd() *cobra.Command {
 			}
 			defer func() { _ = db.Close() }()
 
-			now := demo.ClockNow
 			inv, err := census.Scan(cmd.Context(), db, census.Options{
-				Collectors: []collect.Collector{demo.Collector{Path: fixture}},
+				Collectors: cols,
 				Resolver:   owner.NewResolver(mapping),
 				Risk: risk.Config{
 					Now:          now,
 					StaleAfter:   time.Duration(staleDays) * 24 * time.Hour,
 					MaxStaticAge: time.Duration(maxKeyAgeDay) * 24 * time.Hour,
 				},
-				Demo: true,
+				Demo: demoMode,
 				Now:  now,
 			})
 			if err != nil {
@@ -116,6 +135,7 @@ func newScanCmd() *cobra.Command {
 		},
 	}
 	cmd.Flags().BoolVar(&demoMode, "demo", false, "run offline against synthetic fixtures")
+	cmd.Flags().StringVar(&collectors, "collectors", "", "comma-separated live collectors (aws)")
 	cmd.Flags().StringVar(&fixture, "fixture", "", "path to demo identities JSON")
 	cmd.Flags().StringVar(&ownersPath, "owners", "", "path to ownership mapping YAML")
 	cmd.Flags().StringVar(&dbPath, "db", "", "SQLite output path")
@@ -123,6 +143,30 @@ func newScanCmd() *cobra.Command {
 	cmd.Flags().IntVar(&staleDays, "stale-days", 90, "unused days before an identity is stale")
 	cmd.Flags().IntVar(&maxKeyAgeDay, "max-key-age-days", 90, "age in days before a static credential is long-lived")
 	return cmd
+}
+
+func buildCollectors(ctx context.Context, list string) ([]collect.Collector, error) {
+	var out []collect.Collector
+	for _, name := range strings.Split(list, ",") {
+		name = strings.TrimSpace(name)
+		if name == "" {
+			continue
+		}
+		switch name {
+		case "aws":
+			client, err := awscollect.NewSDKClient(ctx)
+			if err != nil {
+				return nil, err
+			}
+			out = append(out, awscollect.Collector{Client: client})
+		default:
+			return nil, fmt.Errorf("unknown collector %q (supported: aws)", name)
+		}
+	}
+	if len(out) == 0 {
+		return nil, fmt.Errorf("no collectors selected")
+	}
+	return out, nil
 }
 
 func newReportCmd() *cobra.Command {

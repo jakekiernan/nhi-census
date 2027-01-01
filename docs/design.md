@@ -57,4 +57,10 @@ Unit tests cover ownership priority, each risk rule (positive and negative), SQL
 
 ## Current milestone
 
-This document matches the skeleton: demo collector, data model, risk engine, SQLite, and reports. Live collectors are specified in `docs/plan.md` and will extend this file when they land.
+## AWS collector
+
+`internal/collect/aws` lists IAM users and roles, access-key metadata, attached and inline policies, and role trust documents. Policy documents are parsed for admin/wildcard actions. Trust documents are parsed for external principals and GitHub OIDC subject conditions. CloudTrail `LookupEvents` is best-effort creator attribution; a missing permission does not fail the scan.
+
+The SDK client checks `readonly.AllowAWSAction` before every call. Least-privilege policy JSON is in `docs/permissions/aws-readonly.json`.
+
+GCP, GitHub, and Okta collectors are specified in `docs/plan.md` and will extend this file when they land.

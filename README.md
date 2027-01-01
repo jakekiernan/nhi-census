@@ -2,7 +2,7 @@
 
 Non-human identities — IAM users, roles, service accounts, GitHub Apps, deploy keys, PATs, and API tokens — accumulate faster than humans do, and they often have no owner, stale keys, or admin rights. **nhi-census** is a read-only Go CLI that inventories those identities, links each one to an owner, and flags governance risk. It never writes to or changes a cloud or SaaS resource.
 
-This milestone ships the census engine, SQLite store, ownership resolver, risk rules, and every report format. Live AWS, GCP, GitHub, and Okta collectors land in later pull requests. Until then, `--demo` runs the full pipeline offline on synthetic fixtures.
+`--demo` runs the full pipeline offline on synthetic fixtures. A live AWS IAM collector is also available and uses only read APIs. GCP, GitHub, and Okta collectors land in later pull requests.
 
 ## 30-second quickstart
 
@@ -53,7 +53,7 @@ flowchart LR
   DB --> RPT[Terminal / CSV / JSON / HTML / SARIF]
 ```
 
-Dashed collectors are planned for later milestones. Demo mode is the collector that works today.
+Dashed collectors are planned for later milestones. Demo and AWS collectors work today.
 
 ## Ownership
 
@@ -83,10 +83,16 @@ Live collectors are not in this milestone. The intended least-privilege read per
 | Platform | Status | Read access |
 | --- | --- | --- |
 | Demo fixtures | Available | Local files only |
-| AWS IAM | Planned | IAM Get/List, `sts:GetCallerIdentity`, optional CloudTrail lookup |
+| AWS IAM | Available | See [docs/permissions/aws-readonly.json](docs/permissions/aws-readonly.json): IAM Get/List, `sts:GetCallerIdentity`, optional `cloudtrail:LookupEvents` |
 | GCP IAM | Planned | Service account viewer + project `getIamPolicy` |
 | GitHub org | Planned | Read-only org/repo administration scopes |
 | Okta | Planned | Read-only API token and app scopes |
+
+Live AWS scan (credentials from the standard AWS chain):
+
+```bash
+nhi-census scan --collectors aws --owners owners.yaml --out-dir out
+```
 
 ## Commands
 
