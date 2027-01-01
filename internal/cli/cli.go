@@ -1,0 +1,179 @@
+// Package cli implements the nhi-census command line.
+package cli
+
+import (
+	"context"
+	"fmt"
+	"os"
+	"path/filepath"
+	"time"
+
+	"github.com/spf13/cobra"
+
+	"github.com/jakekiernan/nhi-census/internal/census"
+	"github.com/jakekiernan/nhi-census/internal/collect"
+	"github.com/jakekiernan/nhi-census/internal/collect/demo"
+	"github.com/jakekiernan/nhi-census/internal/owner"
+	"github.com/jakekiernan/nhi-census/internal/report"
+	"github.com/jakekiernan/nhi-census/internal/risk"
+	"github.com/jakekiernan/nhi-census/internal/store"
+	"github.com/jakekiernan/nhi-census/internal/version"
+)
+
+// Execute runs the root command.
+func Execute() error {
+	return NewRoot().Execute()
+}
+
+// NewRoot builds the command tree.
+func NewRoot() *cobra.Command {
+	root := &cobra.Command{
+		Use:           "nhi-census",
+		Short:         "Read-only census of non-human identities",
+		SilenceUsage:  true,
+		SilenceErrors: true,
+	}
+	root.AddCommand(newScanCmd(), newReportCmd(), newVersionCmd())
+	return root
+}
+
+func newVersionCmd() *cobra.Command {
+	return &cobra.Command{
+		Use:   "version",
+		Short: "Print version",
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			_, err := fmt.Fprintln(cmd.OutOrStdout(), version.Version)
+			return err
+		},
+	}
+}
+
+func newScanCmd() *cobra.Command {
+	var (
+		demoMode     bool
+		fixture      string
+		ownersPath   string
+		dbPath       string
+		outDir       string
+		staleDays    int
+		maxKeyAgeDay int
+	)
+	cmd := &cobra.Command{
+		Use:   "scan",
+		Short: "Collect identities, resolve owners, evaluate risk, and write reports",
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			if !demoMode {
+				return fmt.Errorf("live collectors are not enabled in this build yet; re-run with --demo")
+			}
+			if fixture == "" {
+				fixture = defaultFixture("identities.json")
+			}
+			if ownersPath == "" {
+				ownersPath = defaultFixture("owners.yaml")
+			}
+			if outDir == "" {
+				outDir = "out"
+			}
+			if dbPath == "" {
+				dbPath = filepath.Join(outDir, "census.db")
+			}
+			if err := os.MkdirAll(outDir, 0o750); err != nil {
+				return err
+			}
+			mapping, err := owner.LoadMapping(ownersPath)
+			if err != nil {
+				return err
+			}
+			db, err := store.Open(dbPath)
+			if err != nil {
+				return err
+			}
+			defer func() { _ = db.Close() }()
+
+			now := demo.ClockNow
+			inv, err := census.Scan(cmd.Context(), db, census.Options{
+				Collectors: []collect.Collector{demo.Collector{Path: fixture}},
+				Resolver:   owner.NewResolver(mapping),
+				Risk: risk.Config{
+					Now:          now,
+					StaleAfter:   time.Duration(staleDays) * 24 * time.Hour,
+					MaxStaticAge: time.Duration(maxKeyAgeDay) * 24 * time.Hour,
+				},
+				Demo: true,
+				Now:  now,
+			})
+			if err != nil {
+				return err
+			}
+			if err := report.WriteAll(outDir, inv); err != nil {
+				return err
+			}
+			if err := report.Summary(cmd.OutOrStdout(), inv); err != nil {
+				return err
+			}
+			_, err = fmt.Fprintf(cmd.OutOrStdout(), "\nwrote reports to %s\n", outDir)
+			return err
+		},
+	}
+	cmd.Flags().BoolVar(&demoMode, "demo", false, "run offline against synthetic fixtures")
+	cmd.Flags().StringVar(&fixture, "fixture", "", "path to demo identities JSON")
+	cmd.Flags().StringVar(&ownersPath, "owners", "", "path to ownership mapping YAML")
+	cmd.Flags().StringVar(&dbPath, "db", "", "SQLite output path")
+	cmd.Flags().StringVar(&outDir, "out-dir", "out", "directory for reports")
+	cmd.Flags().IntVar(&staleDays, "stale-days", 90, "unused days before an identity is stale")
+	cmd.Flags().IntVar(&maxKeyAgeDay, "max-key-age-days", 90, "age in days before a static credential is long-lived")
+	return cmd
+}
+
+func newReportCmd() *cobra.Command {
+	var (
+		dbPath string
+		outDir string
+		runID  string
+	)
+	cmd := &cobra.Command{
+		Use:   "report",
+		Short: "Rewrite reports from a stored SQLite run",
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			if dbPath == "" {
+				return fmt.Errorf("--db is required")
+			}
+			if outDir == "" {
+				outDir = "out"
+			}
+			db, err := store.Open(dbPath)
+			if err != nil {
+				return err
+			}
+			defer func() { _ = db.Close() }()
+			inv, err := db.LoadInventory(context.Background(), runID)
+			if err != nil {
+				return err
+			}
+			if err := report.WriteAll(outDir, inv); err != nil {
+				return err
+			}
+			return report.Summary(cmd.OutOrStdout(), inv)
+		},
+	}
+	cmd.Flags().StringVar(&dbPath, "db", "", "SQLite census database")
+	cmd.Flags().StringVar(&outDir, "out-dir", "out", "directory for reports")
+	cmd.Flags().StringVar(&runID, "run", "", "run ID (default: latest)")
+	return cmd
+}
+
+func defaultFixture(name string) string {
+	candidates := []string{
+		filepath.Join("fixtures", "demo", name),
+		filepath.Join("..", "fixtures", "demo", name),
+	}
+	if exe, err := os.Executable(); err == nil {
+		candidates = append(candidates, filepath.Join(filepath.Dir(exe), "fixtures", "demo", name))
+	}
+	for _, c := range candidates {
+		if _, err := os.Stat(c); err == nil {
+			return c
+		}
+	}
+	return filepath.Join("fixtures", "demo", name)
+}

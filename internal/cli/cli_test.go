@@ -1,0 +1,67 @@
+package cli
+
+import (
+	"bytes"
+	"os"
+	"path/filepath"
+	"runtime"
+	"testing"
+)
+
+func TestScanDemo(t *testing.T) {
+	_, file, _, ok := runtime.Caller(0)
+	if !ok {
+		t.Fatal("caller")
+	}
+	root := filepath.Join(filepath.Dir(file), "..", "..")
+	fixture := filepath.Join(root, "fixtures", "demo", "identities.json")
+	owners := filepath.Join(root, "fixtures", "demo", "owners.yaml")
+	out := t.TempDir()
+
+	cmd := NewRoot()
+	buf := &bytes.Buffer{}
+	cmd.SetOut(buf)
+	cmd.SetErr(buf)
+	cmd.SetArgs([]string{"scan", "--demo", "--fixture", fixture, "--owners", owners, "--out-dir", out, "--db", filepath.Join(out, "census.db")})
+	if err := cmd.Execute(); err != nil {
+		t.Fatalf("scan: %v\n%s", err, buf.String())
+	}
+	for _, name := range []string{"census.json", "identities.csv", "findings.csv", "census.sarif", "report.html", "census.db"} {
+		if _, err := os.Stat(filepath.Join(out, name)); err != nil {
+			t.Fatalf("missing %s: %v", name, err)
+		}
+	}
+	if !bytes.Contains(buf.Bytes(), []byte("identities:")) {
+		t.Fatalf("summary missing: %s", buf.String())
+	}
+
+	cmd = NewRoot()
+	buf.Reset()
+	cmd.SetOut(buf)
+	cmd.SetErr(buf)
+	cmd.SetArgs([]string{"report", "--db", filepath.Join(out, "census.db"), "--out-dir", out})
+	if err := cmd.Execute(); err != nil {
+		t.Fatalf("report: %v\n%s", err, buf.String())
+	}
+}
+
+func TestScanRequiresDemoInThisMilestone(t *testing.T) {
+	cmd := NewRoot()
+	cmd.SetArgs([]string{"scan"})
+	if err := cmd.Execute(); err == nil {
+		t.Fatal("expected error without --demo")
+	}
+}
+
+func TestVersion(t *testing.T) {
+	cmd := NewRoot()
+	buf := &bytes.Buffer{}
+	cmd.SetOut(buf)
+	cmd.SetArgs([]string{"version"})
+	if err := cmd.Execute(); err != nil {
+		t.Fatal(err)
+	}
+	if buf.Len() == 0 {
+		t.Fatal("empty version")
+	}
+}

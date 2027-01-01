@@ -1,0 +1,12 @@
+# Synthetic ownership mapping used by --demo and tests.
+tag_keys:
+  - owner
+  - team
+identities:
+  - platform: okta
+    name: terraform-cloud
+    owner: infrastructure
+rules:
+  - platform: github
+    name_prefix: prod-
+    owner: release-engineering

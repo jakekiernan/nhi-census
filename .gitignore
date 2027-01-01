@@ -1,0 +1,11 @@
+/bin/
+/dist/
+/out/
+/demo-out/
+/coverage.out
+/coverage.html
+*.db
+*.exe
+.idea/
+.vscode/
+.DS_Store
