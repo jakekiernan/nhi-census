@@ -45,11 +45,27 @@ func TestScanDemo(t *testing.T) {
 	}
 }
 
-func TestScanRequiresDemoInThisMilestone(t *testing.T) {
+func TestScanRequiresDemoOrCollectors(t *testing.T) {
 	cmd := NewRoot()
 	cmd.SetArgs([]string{"scan"})
 	if err := cmd.Execute(); err == nil {
-		t.Fatal("expected error without --demo")
+		t.Fatal("expected error without --demo or --collectors")
+	}
+}
+
+func TestScanRejectsUnknownCollector(t *testing.T) {
+	cmd := NewRoot()
+	cmd.SetArgs([]string{"scan", "--collectors", "not-a-cloud", "--out-dir", t.TempDir()})
+	if err := cmd.Execute(); err == nil {
+		t.Fatal("expected error for unknown collector")
+	}
+}
+
+func TestScanRejectsDemoAndCollectorsTogether(t *testing.T) {
+	cmd := NewRoot()
+	cmd.SetArgs([]string{"scan", "--demo", "--collectors", "aws"})
+	if err := cmd.Execute(); err == nil {
+		t.Fatal("expected error when --demo and --collectors are combined")
 	}
 }
 
